@@ -21,6 +21,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
 
 ### Changed
+- Renamed Docker Cloud / OpenShell sandbox labels and prefix from `dotrix-run` to `kunl-run`, and updated standalone `Dotrix`/`dotrix` prose in source comments and docstrings to `Kunl`/`kunl` (preserving `.dotrix/`, `DOTRIX_*`, and package identifiers).
 - Migrated `fx_host` (`packages/engine/src/kunl_engine/runtimes/fx_host`) from `@kunemi-group/kai@0.0.18-kai.2` to official `libfx@0.0.21` from npmjs, removing `fx_host/.npmrc` and private token requirements in `ci.yml`, `live.yml`, and `backend.Dockerfile` (#550).
 - Renamed ACP/fx run correlation ID prefix from `dotrix-run:` to `kunl-run:` and added `.fx/skills` discovery to `kunl skills import`.
 - Prepared for `fx v0.0.21`: accept renamed ACP/libfx usage token fields (`cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens`) alongside legacy names and bump `upstream-fx.json` candidate pin to `0.0.21` (#546).
