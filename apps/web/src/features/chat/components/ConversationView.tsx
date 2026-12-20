@@ -248,6 +248,20 @@ const TOOL_STATUS: Record<ToolActivityStatus, string> = {
 
 const TERMINAL_RUN_STATUSES = new Set(["completed", "failed", "cancelled", "blocked"]);
 
+function useElapsedSeconds(phaseKey: string | null, active: boolean): number {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    setElapsed(0);
+    if (!active || !phaseKey) return;
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [active, phaseKey]);
+  return elapsed;
+}
+
 function displayToolStatus(tool: { status: ToolActivityStatus }, runStatus: string): { label: string; live: boolean; tone: string } {
   const unfinished = tool.status === "running" || tool.status === "awaiting_approval";
   if (unfinished && TERMINAL_RUN_STATUSES.has(runStatus)) {
@@ -1358,6 +1372,7 @@ export function ConversationView({
   const sendCross = useSendCross(ws);
   const stop = useStopRun(scope);
   const stopCross = useStopCross(ws);
+  const stopping = stop.isPending || stopCross.isPending;
   const awaitingApproval = runs.some((run) => run.status === "awaiting_approval");
   const inputBusy = Boolean(projectId) && (active || awaitingApproval);
   const chatInputs = useChatInputs(scope, id, inputBusy).data ?? [];
@@ -1370,6 +1385,17 @@ export function ConversationView({
     : [];
   const retryInput = useRef<{ signature: string; client_id: string } | null>(null);
   const agent = "auto";
+  const activePhaseLabel = stopping
+    ? "Stopping…"
+    : stream.activity ||
+      (stream.tools.length > 0
+        ? oneAgentMode
+          ? "Working…"
+          : `${agentName(agent)} is working…`
+        : oneAgentMode
+          ? "Thinking…"
+          : `${agentName(agent)} is thinking…`);
+  const phaseElapsed = useElapsedSeconds(active ? activePhaseLabel : null, active && !(dockApprovals && awaitingApproval));
   // How you're working: what you picked, else how the conversation was going, else Default/Discuss.
   const [pickedMode, setMode] = useState<WorkMode | null>(null);
   const rawMode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? (oneAgentMode ? "build" : "discuss");
@@ -1762,6 +1788,7 @@ export function ConversationView({
               {betweenMessagesAndComposer}
               {active &&
                 !(dockApprovals && awaitingApproval) &&
+                (stopping || !(singleProjectThread && working && (working.has_trace || stream.tools.length > 0))) &&
                 (!stream.text || Boolean(stream.activity) || !stream.tools.some((t) => t.status === "running")) && (
                   <ChatMessage
                     side="incoming"
@@ -1784,32 +1811,39 @@ export function ConversationView({
                     avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
                   >
                     {!stream.text && stream.thinking && <Reasoning text={stream.thinking} live />}
-                    {stream.activity ? (
+                    {stopping || stream.activity ? (
                       <Trace className="agent-trace" aria-live="polite">
                         <TraceLine status="running">
                           <TraceIcon>
                             <Ic n="spinner-gap" cls="animate-spin" />
                           </TraceIcon>
-                          <TraceTitle>{stream.activity}</TraceTitle>
+                          <TraceTitle>{stopping ? "Stopping…" : stream.activity}</TraceTitle>
+                          {phaseElapsed >= 5 && (
+                            <span className="faint" style={{ marginLeft: 6, fontSize: 11.5, fontVariantNumeric: "tabular-nums" }}>
+                              {phaseElapsed}s
+                            </span>
+                          )}
                         </TraceLine>
                       </Trace>
                     ) : !stream.tools.some((t) => t.status === "running") ? (
                       <ChatTypingIndicator
-                        label={
-                          chatInitLabel({
-                            loading: false,
-                            submitting: send.isPending || sendCross.isPending,
-                            queued: working?.status === "queued",
-                            hasRuns: runs.length > 0,
-                          }) ??
-                          (stream.tools.length > 0
-                            ? oneAgentMode
-                              ? "Working…"
-                              : `${agentName(agent)} is working…`
-                            : oneAgentMode
-                              ? "Thinking…"
-                              : `${agentName(agent)} is thinking…`)
-                        }
+                        label={(() => {
+                          const base =
+                            chatInitLabel({
+                              loading: false,
+                              submitting: send.isPending || sendCross.isPending,
+                              queued: working?.status === "queued",
+                              hasRuns: runs.length > 0,
+                            }) ??
+                            (stream.tools.length > 0
+                              ? oneAgentMode
+                                ? "Working…"
+                                : `${agentName(agent)} is working…`
+                              : oneAgentMode
+                                ? "Thinking…"
+                                : `${agentName(agent)} is thinking…`);
+                          return phaseElapsed >= 5 ? `${base} ${phaseElapsed}s` : base;
+                        })()}
                       />
                     ) : null}
                   </ChatMessage>

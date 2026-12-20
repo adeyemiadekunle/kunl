@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -65,6 +66,7 @@ from .acp_subagents import (
     cancel_run_subagents,
     reconcile_subagent_approvals,
 )
+from .activity import activity_label
 from .board_tools import board_instructions
 from .chat_inputs import accepted, steering
 from .context import build_context_pack
@@ -334,6 +336,7 @@ async def _execute_repo_workspace_op(
     sandbox: CodingSandbox | None = None,
     checkouts: CodeCheckouts | None = None,
     local_poll_interval: float = LOCAL_COMMAND_POLL_SECONDS,
+    on_status: Callable[[str], Awaitable[None]] | None = None,
 ) -> tuple[ThreadRepoWorkspace, RepoWorkspaceResult]:
     async with sessions() as session:
         await admit_runtime_run(session, workspace_id, run_id, token)
@@ -350,6 +353,8 @@ async def _execute_repo_workspace_op(
         )
 
     if target.location == "local":
+        if on_status is not None:
+            await on_status("Waiting for local runner…")
         executor_local = local_executor or LocalRepoExecutor(poll_interval=local_poll_interval)
         return await executor_local.execute(
             sessions,
@@ -382,6 +387,7 @@ async def _execute_repo_workspace_op(
             timeout_seconds=timeout_seconds,
             cancel=cancel,
             secrets_to_check=secrets_to_check,
+            on_status=on_status,
         )
     finally:
         if owns_cloud:
@@ -412,6 +418,7 @@ async def _apply_repo_command_once(
     sandbox: CodingSandbox | None = None,
     checkouts: CodeCheckouts | None = None,
     local_poll_interval: float = LOCAL_COMMAND_POLL_SECONDS,
+    on_status: Callable[[str], Awaitable[None]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Resolve target first (fail closed cleanly), then claim `AgentRuntimeCall` once and execute."""
     op: str = "patch" if tool_name == "repo_patch" else "exec"
@@ -496,6 +503,7 @@ async def _apply_repo_command_once(
             sandbox=sandbox,
             checkouts=checkouts,
             local_poll_interval=local_poll_interval,
+            on_status=on_status,
         )
     except RepoExecutorError as exc:
         receipt = _build_receipt(
@@ -1116,6 +1124,7 @@ def _repo_workspace_tools(
     sandbox: CodingSandbox | None,
     checkouts: CodeCheckouts | None,
     local_poll_interval: float,
+    on_status: Callable[[str], Awaitable[None]] | None = None,
 ) -> tuple[RuntimeTool, ...]:
     async def authorize() -> None:
         async with sessions() as session:
@@ -1252,6 +1261,9 @@ def _repo_workspace_tools(
             )
 
         try:
+            if on_status is not None:
+                if status_text := activity_label("repo_patch", args):
+                    await on_status(f"{status_text}…")
             result_payload, receipt = await _apply_repo_command_once(
                 sessions,
                 secrets=secrets,
@@ -1274,6 +1286,7 @@ def _repo_workspace_tools(
                 sandbox=sandbox,
                 checkouts=checkouts,
                 local_poll_interval=local_poll_interval,
+                on_status=on_status,
             )
         except RuntimeToolError:
             patch_failures[norm_path] = patch_failures.get(norm_path, 0) + 1
@@ -1395,6 +1408,9 @@ def _repo_workspace_tools(
             )
 
         try:
+            if on_status is not None:
+                if status_text := activity_label("repo_exec", args):
+                    await on_status(f"{status_text}…")
             result_payload, receipt = await _apply_repo_command_once(
                 sessions,
                 secrets=secrets,
@@ -1417,6 +1433,7 @@ def _repo_workspace_tools(
                 sandbox=sandbox,
                 checkouts=checkouts,
                 local_poll_interval=local_poll_interval,
+                on_status=on_status,
             )
         except RuntimeToolError:
             if tool_activity is not None:
@@ -1950,8 +1967,12 @@ async def run_fx_acp_turn(
             pretty = pretty[0].upper() + pretty[1:]
         return f"{pretty} {target}".strip() if target else (pretty or name)
 
+    async def emit_status(text: str) -> None:
+        if on_event is not None and text:
+            await on_event(SimpleNamespace(type="status", text=text))
+
     def _with_read_activity(tools: tuple[RuntimeTool, ...] | list[RuntimeTool]) -> list[RuntimeTool]:
-        if tool_activity is None:
+        if tool_activity is None and on_event is None:
             return list(tools)
         wrapped: list[RuntimeTool] = []
         for tool in tools:
@@ -1959,15 +1980,21 @@ async def run_fx_acp_turn(
                 def _make_scoped(orig: RuntimeTool):
                     async def _exec_scoped(args: dict[str, Any], ctx: RuntimeToolContext) -> str:
                         call_id = ctx.execution_id or f"read-{uuid.uuid4().hex[:12]}"
-                        label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
-                        await tool_activity(call_id, label, "running")
+                        arg_dict = args if isinstance(args, dict) else {}
+                        label = _read_tool_label(orig.name, arg_dict)
+                        if status_text := activity_label(orig.name, arg_dict):
+                            await emit_status(f"{status_text}…")
+                        if tool_activity is not None:
+                            await tool_activity(call_id, label, "running")
                         try:
                             assert orig.execute_scoped is not None
                             out = await orig.execute_scoped(args, ctx)
                         except BaseException:
-                            await tool_activity(call_id, label, "failed")
+                            if tool_activity is not None:
+                                await tool_activity(call_id, label, "failed")
                             raise
-                        await tool_activity(call_id, label, "completed")
+                        if tool_activity is not None:
+                            await tool_activity(call_id, label, "completed")
                         return out
 
                     return _exec_scoped
@@ -1988,15 +2015,21 @@ async def run_fx_acp_turn(
                 def _make_runner(orig: RuntimeTool):
                     async def _exec(args: dict[str, Any]) -> str:
                         call_id = f"read-{uuid.uuid4().hex[:12]}"
-                        label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
-                        await tool_activity(call_id, label, "running")
+                        arg_dict = args if isinstance(args, dict) else {}
+                        label = _read_tool_label(orig.name, arg_dict)
+                        if status_text := activity_label(orig.name, arg_dict):
+                            await emit_status(f"{status_text}…")
+                        if tool_activity is not None:
+                            await tool_activity(call_id, label, "running")
                         try:
                             assert orig.execute is not None
                             out = await orig.execute(args)
                         except BaseException:
-                            await tool_activity(call_id, label, "failed")
+                            if tool_activity is not None:
+                                await tool_activity(call_id, label, "failed")
                             raise
-                        await tool_activity(call_id, label, "completed")
+                        if tool_activity is not None:
+                            await tool_activity(call_id, label, "completed")
                         return out
 
                     return _exec
@@ -2082,6 +2115,7 @@ async def run_fx_acp_turn(
                 sandbox=sandbox,
                 checkouts=checkouts,
                 local_poll_interval=local_poll_interval,
+                on_status=emit_status,
             )
             if not plan_only or (not tool.writes and tool.name != "repo_review")
         )
