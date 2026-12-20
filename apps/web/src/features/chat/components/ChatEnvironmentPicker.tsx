@@ -4,7 +4,6 @@ import type { Scope } from "@/lib/issues";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kunl/ui/components/select";
 
 import { desktop, desktopApp } from "../../../core/desktop";
-import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 
 const labels = { cloud: "Cloud", local: "Computer" } as const;
@@ -25,9 +24,8 @@ export function ChatEnvironmentPicker({
   onChange: (value: ChatCodingLocation) => void;
   disabled?: boolean;
 }) {
-  const oneAgent = useOneAgentAcp();
   const isDesktop = isDesktopRuntime();
-  const envLabel = oneAgent ? "Nova environment" : "Kai environment";
+  const envLabel = "Agent environment";
   const { data } = useCodingAvailability(scope);
   const active: ConcreteLocation = isDesktop && value === "local" ? "local" : "cloud";
 
