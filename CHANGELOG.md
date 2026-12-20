@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Fixed
+- Emitted live `tool_activity` events and semantic activity phases (`Reading …`, `Searching codebase…`, `Editing …`, `Running tests…`, `Typechecking…`, `Building…`, `Starting Cloud sandbox…`, `Waiting for local runner…`) in `acp_host.py` / `repo_executor.py` / `activity.py`, and kept a live `Thinking…` / `Working…` / `Stopping…` indicator with a quiet elapsed timer (after 5s) visible in Project Chat.
+
 ### Added
 - Configurable base branch support: live GitHub branch listing (`GET .../repository/branches`), project-level default branch switching with GitHub validation and background re-index (`PATCH .../repository/branch`, preserved across push webhooks), and a shared searchable `BranchPicker` in Project Repository settings, Workspace Integrations, and the Project Chat composer (editable on new chats, pinned once the thread's workspace is created).
 - Inline Change Diff card (`InlineWorkspaceDiff`) in One-Agent Project Chat showing modified file counts, `+`/`-` stats, per-file chips, expandable unified diffs right inside Chat, and an `Open Changes` shortcut; upgraded chat tool status pills, fixed `.cmp-model-static` left-side clipping while running, and ensured clean paragraph breaks across ACP tool steps.

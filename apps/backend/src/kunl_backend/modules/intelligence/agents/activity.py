@@ -102,10 +102,26 @@ def result_label(tool: str, args: dict[str, Any] | None) -> str | None:
             return None
 
 
+def _exec_label(args: dict[str, Any]) -> str:
+    cmd = str(args.get("command") or "").strip().lower()
+    if any(tok in cmd for tok in ("pytest", "vitest", "jest", "playwright", "cargo test", "go test", "pnpm test", "npm test")):
+        return "Running tests"
+    if any(tok in cmd for tok in ("tsc", "mypy", "pyright", "typecheck")):
+        return "Typechecking"
+    if any(tok in cmd for tok in ("eslint", "ruff", "prettier", "biome", "flake8", "lint")):
+        return "Linting"
+    if any(tok in cmd for tok in ("vite build", "pnpm build", "npm run build", "cargo build", "next build", "turbo build")):
+        return "Building"
+    if cmd.startswith("git ") or " git " in cmd:
+        return "Checking git"
+    return "Running command"
+
+
 def activity_label(tool: str, args: dict[str, Any] | None) -> str | None:
     """A short present-tense description of a tool call, or None to show nothing for it."""
     args = args if isinstance(args, dict) else {}
-    match tool:
+    raw_tool = tool.removeprefix("mcp_dotrix_").removeprefix("mcp_kunl_")
+    match raw_tool:
         case "read_file":
             return f"Reading {_path(args)}"
         case "read_section":
@@ -123,6 +139,19 @@ def activity_label(tool: str, args: dict[str, Any] | None) -> str | None:
         case "code_read":
             path = str(args.get("path") or "").strip().strip("/")[:80]
             return f"Reading {path} in the code" if path else "Reading the code"
+        case "repo_dependencies":
+            return "Inspecting dependencies"
+        case "repo_patch" | "scratch_write" | "scratch_edit":
+            path = str(args.get("path") or "").strip().strip("/")[:80]
+            return f"Editing {path}" if path else "Editing file"
+        case "repo_exec":
+            return _exec_label(args)
+        case "repo_diff":
+            return "Checking workspace diff"
+        case "repo_review":
+            return "Reviewing changes"
+        case "spawn_subagent" | "subagent_spawn":
+            return "Running subagent"
         case "write_file" | "edit_file":
             return f"Drafting a change to {_path(args)}"
         case "write_todos":

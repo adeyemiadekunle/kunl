@@ -112,6 +112,9 @@ def _fx_event_handler(recording: RecordingStream):
             await recording.publish(event.text)
         elif event.type == "reasoning_delta":
             await recording.think(event.text)
+        elif event.type == "status" and event.text:
+            await recording.activity(event.text)
+            fx_writing[0] = False
         elif event.type == "tool_start" and event.tool:
             if label := activity_label(event.tool, None):
                 await recording.activity(label)

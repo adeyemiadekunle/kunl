@@ -6,6 +6,7 @@ import logging
 import shutil
 import tempfile
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -436,6 +437,7 @@ class CloudRepoExecutor:
         saved_diff: str,
         pinned_base_sha: str | None = None,
         branch_ref: RepoRef | None = None,
+        on_status: Callable[[str], Awaitable[None]] | None = None,
     ) -> SandboxSession:
         if self._sandbox is None:
             raise RepoExecutorError("Cloud sandbox provider is not configured")
@@ -443,6 +445,8 @@ class CloudRepoExecutor:
         staged = staged_parent / "repo"
         try:
             if branch_ref is not None and self._checkouts is not None and self._checkouts.remote is not None:
+                if on_status is not None:
+                    await on_status(f"Fetching {branch_ref.default_branch}…")
                 url, gh_token = await self._checkouts.remote(branch_ref)
                 env = auth_env(url, gh_token)
                 await run_git(staged_parent, "init", "-q", str(staged))
@@ -460,6 +464,8 @@ class CloudRepoExecutor:
                 )
                 await run_git(staged, "checkout", "-q", "--detach", "FETCH_HEAD")
             else:
+                if on_status is not None:
+                    await on_status("Preparing workspace…")
                 await asyncio.to_thread(shutil.copytree, checkout_path, staged, symlinks=True)
             if pinned_base_sha:
                 cur_head = (await run_git(staged, "rev-parse", "HEAD")).strip()
@@ -506,6 +512,7 @@ class CloudRepoExecutor:
         timeout_seconds: int = 120,
         cancel: asyncio.Event | None = None,
         secrets_to_check: tuple[str, ...] = (),
+        on_status: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[ThreadRepoWorkspace, RepoWorkspaceResult]:
         async with sessions() as session:
             await admit_runtime_run(session, workspace_id, run_id, token)
@@ -556,12 +563,15 @@ class CloudRepoExecutor:
                     await self.close_workspace(ws_id)
                     entry = None
             if entry is None:
+                if on_status is not None:
+                    await on_status("Starting Cloud sandbox…")
                 box = await self._open_sanitized_sandbox(
                     run_id=run_id,
                     checkout_path=checkout_path,
                     saved_diff=saved_diff,
                     pinned_base_sha=pinned_base_sha,
                     branch_ref=branch_override_ref,
+                    on_status=on_status,
                 )
                 sandbox_ref = f"{getattr(self._sandbox, 'kind', 'cloud')}:{ws_id}"
                 self._sessions[ws_id] = (box, sandbox_ref)
@@ -645,6 +655,7 @@ class LocalRepoExecutor:
         timeout_seconds: int = 120,
         cancel: asyncio.Event | None = None,
         secrets_to_check: tuple[str, ...] = (),
+        on_status: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[ThreadRepoWorkspace, RepoWorkspaceResult]:
         if target.runner_id is None:
             raise RepoExecutorError(
