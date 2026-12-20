@@ -71,8 +71,9 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
     setBgThread(threadId);
     toast("Updating project knowledge in background");
   });
+  const canWrite = allowed("knowledge:write");
   const hasRepo = Boolean(p.repo || coverage.data?.snapshot);
-  const stalePages = (repoPages.data?.pages ?? []).filter((page) => page.stale);
+  const stalePages = (repoPages.data?.pages ?? []).filter((page) => (page.stale?.length ?? 0) > 0);
   const syncSha = coverage.data?.snapshot?.commit_sha?.slice(0, 7);
   const folderId = useId();
   const [browsing, setBrowsing] = useState(false);
@@ -155,7 +156,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
       <div className="toolbar">
         {seg}
         <span className="sp" />
-        {isLive() && hasRepo && (
+        {isLive() && hasRepo && canWrite && (
           <div className="row" style={{ gap: 8 }}>
             {syncSha && (
               <span className="faint mono" style={{ fontSize: 12 }}>
@@ -191,7 +192,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
               }
             >
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                {isLive() && hasRepo && (
+                {isLive() && hasRepo && canWrite && (
                   <ActionButton className="btn btn-primary btn-sm" disabled={explain.isPending} onClick={() => explain.mutate({})}>
                     <Ic n={explain.isPending ? "spinner-gap" : "sparkles"} s={13} cls={explain.isPending ? "animate-spin" : undefined} />
                     {explain.isPending ? "Starting…" : "Generate from repository"}
