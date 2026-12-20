@@ -739,14 +739,15 @@ class AgentRunner:
                         "cached_input_tokens",
                     )
                     cached_tok = int(next((turn.usage[k] for k in cached_keys if turn.usage.get(k) is not None), 0))
+                    calls = max(1, int(turn.usage.get("modelCalls") or turn.usage.get("model_calls") or 1))
                     usage.input_tokens += in_tok
                     usage.output_tokens += out_tok
                     usage.cached_input_tokens += cached_tok
-                    usage.model_calls += 1
+                    usage.model_calls += calls
                     agent_bucket = usage.by_agent[PM_HANDLE]
                     agent_bucket["input_tokens"] += in_tok
                     agent_bucket["output_tokens"] += out_tok
-                    agent_bucket["model_calls"] += 1
+                    agent_bucket["model_calls"] += calls
                     if "inputTokens" in turn.usage or "input_tokens" in turn.usage:
                         usage.reported_fields.add("input_tokens")
                     if "outputTokens" in turn.usage or "output_tokens" in turn.usage:

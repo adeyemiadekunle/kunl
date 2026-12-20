@@ -855,9 +855,12 @@ class FxAcpRuntime:
         self._on_event: EventHandler | None = None
         self._correlation_id: str | None = None
         self._text: list[str] = []
+        self._pre_tool_text: list[str] = []
         self._needs_paragraph_break = False
         self._thought_tail = ""
         self._needs_thought_break = False
+        self._model_rounds = 1
+        self._awaiting_next_round = False
         self._tools: list[str] = []
         self._steer_usage: list[dict[str, Any]] = []
         self._reader_task = asyncio.create_task(self._read_loop())
@@ -1181,6 +1184,9 @@ class FxAcpRuntime:
         if kind == "agent_message_chunk":
             content = update.get("content") or {}
             if content.get("type") == "text" and content.get("text"):
+                if self._awaiting_next_round:
+                    self._model_rounds += 1
+                    self._awaiting_next_round = False
                 delta = str(content["text"])
                 if self._needs_paragraph_break:
                     self._needs_paragraph_break = False
@@ -1204,6 +1210,9 @@ class FxAcpRuntime:
         elif kind == "agent_thought_chunk":
             content = update.get("content") or {}
             if content.get("type") == "text" and content.get("text"):
+                if self._awaiting_next_round:
+                    self._model_rounds += 1
+                    self._awaiting_next_round = False
                 delta = str(content["text"])
                 if self._needs_thought_break:
                     self._needs_thought_break = False
@@ -1221,8 +1230,14 @@ class FxAcpRuntime:
         elif kind in ("tool_call", "tool_call_update"):
             call_id = str(update.get("toolCallId") or "")
             if call_id and call_id not in self._calls and (kind == "tool_call" or update.get("name")):
+                if self._awaiting_next_round:
+                    self._model_rounds += 1
+                    self._awaiting_next_round = False
                 if self._text:
-                    self._needs_paragraph_break = True
+                    # Keep pre-tool narration out of the final reply body (saved only as fallback).
+                    self._pre_tool_text.extend(self._text)
+                    self._text.clear()
+                    self._needs_paragraph_break = False
                 if self._thought_tail:
                     self._needs_thought_break = True
                 self._calls[call_id] = update
@@ -1237,6 +1252,7 @@ class FxAcpRuntime:
                     )
                 )
             if update.get("status") in ("completed", "failed", "cancelled"):
+                self._awaiting_next_round = True
                 tool_name = str((self._calls.get(call_id) or {}).get("name") or update.get("name") or "")
                 if update.get("status") in ("completed", "failed"):
                     await self._emit(
@@ -1299,9 +1315,12 @@ class FxAcpRuntime:
         self._on_event = on_event
         self._correlation_id = correlation_id
         self._text.clear()
+        self._pre_tool_text.clear()
         self._needs_paragraph_break = False
         self._thought_tail = ""
         self._needs_thought_break = False
+        self._model_rounds = 1
+        self._awaiting_next_round = False
         self._tools.clear()
         self._steer_usage.clear()
         if self._cache_proxy is not None and self._cache_proxy_token is not None:
@@ -1347,8 +1366,13 @@ class FxAcpRuntime:
                 if cache_write > int(merged.get("cachedWriteTokens") or merged.get("cacheWriteTokens") or 0):
                     merged["cachedWriteTokens"] = cache_write
                 usage = merged
+        if usage is not None:
+            usage["modelCalls"] = max(1, int(usage.get("modelCalls") or usage.get("model_calls") or 0), self._model_rounds)
+        elif self._model_rounds > 0:
+            usage = {"modelCalls": self._model_rounds}
+        final_text = "".join(self._text)
         turn = TurnResult(
-            text="".join(self._text),
+            text=final_text if final_text.strip() else "".join(self._pre_tool_text),
             stop_reason=stop_reason,
             usage=usage,
             tools=tuple(self._tools),
