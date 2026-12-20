@@ -912,7 +912,8 @@ class FxAcpRuntime:
         try:
             if session_bundle:
                 kept = _safe_extract_session_bundle(session_bundle, fx_home)
-                if kept.get("upstreamRelease") != (_UPSTREAM_RELEASE if upstream else None):
+                saved_release = kept.get("upstreamRelease")
+                if (saved_release not in _COMPATIBLE_UPSTREAM_RELEASES) if upstream else (saved_release is not None):
                     raise RuntimeError("ACP session was saved by a different fx release")
                 candidate = kept.get("fxSession")
                 if isinstance(candidate, str) and candidate:
