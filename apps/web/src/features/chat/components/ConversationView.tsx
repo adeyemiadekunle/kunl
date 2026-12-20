@@ -1760,51 +1760,60 @@ export function ConversationView({
                 </div>
               ))}
               {betweenMessagesAndComposer}
-              {active && !stream.text && !(dockApprovals && awaitingApproval) && (stream.activity || stream.thinking || stream.tools.length === 0) && (
-                <ChatMessage
-                  side="incoming"
-                  bubble={false}
-                  className={singleProjectThread ? "chat-msg project-reply" : "chat-msg"}
-                  author={
-                    singleProjectThread ? (
-                      oneAgentMode ? undefined : (
-                        <ProjectReplyAuthor
-                          name={agentName(agent)}
-                          role={agents.find((a) => a.handle === agent)?.role}
-                          color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
-                          working
-                        />
+              {active &&
+                !(dockApprovals && awaitingApproval) &&
+                (!stream.text || Boolean(stream.activity) || !stream.tools.some((t) => t.status === "running")) && (
+                  <ChatMessage
+                    side="incoming"
+                    bubble={false}
+                    className={singleProjectThread ? "chat-msg project-reply" : "chat-msg"}
+                    author={
+                      singleProjectThread ? (
+                        oneAgentMode ? undefined : (
+                          <ProjectReplyAuthor
+                            name={agentName(agent)}
+                            role={agents.find((a) => a.handle === agent)?.role}
+                            color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
+                            working
+                          />
+                        )
+                      ) : (
+                        agentName(agent)
                       )
-                    ) : (
-                      agentName(agent)
-                    )
-                  }
-                  avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
-                >
-                  {stream.thinking && <Reasoning text={stream.thinking} live />}
-                  {stream.activity ? (
-                    <Trace className="agent-trace" aria-live="polite">
-                      <TraceLine status="running">
-                        <TraceIcon>
-                          <Ic n="spinner-gap" cls="animate-spin" />
-                        </TraceIcon>
-                        <TraceTitle>{stream.activity}</TraceTitle>
-                      </TraceLine>
-                    </Trace>
-                  ) : !stream.thinking && stream.tools.length === 0 ? (
-                    <ChatTypingIndicator
-                      label={
-                        chatInitLabel({
-                          loading: false,
-                          submitting: send.isPending || sendCross.isPending,
-                          queued: working?.status === "queued",
-                          hasRuns: runs.length > 0,
-                        }) ?? (oneAgentMode ? "Thinking…" : `${agentName(agent)} is thinking…`)
-                      }
-                    />
-                  ) : null}
-                </ChatMessage>
-              )}
+                    }
+                    avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
+                  >
+                    {!stream.text && stream.thinking && <Reasoning text={stream.thinking} live />}
+                    {stream.activity ? (
+                      <Trace className="agent-trace" aria-live="polite">
+                        <TraceLine status="running">
+                          <TraceIcon>
+                            <Ic n="spinner-gap" cls="animate-spin" />
+                          </TraceIcon>
+                          <TraceTitle>{stream.activity}</TraceTitle>
+                        </TraceLine>
+                      </Trace>
+                    ) : !stream.tools.some((t) => t.status === "running") ? (
+                      <ChatTypingIndicator
+                        label={
+                          chatInitLabel({
+                            loading: false,
+                            submitting: send.isPending || sendCross.isPending,
+                            queued: working?.status === "queued",
+                            hasRuns: runs.length > 0,
+                          }) ??
+                          (stream.tools.length > 0
+                            ? oneAgentMode
+                              ? "Working…"
+                              : `${agentName(agent)} is working…`
+                            : oneAgentMode
+                              ? "Thinking…"
+                              : `${agentName(agent)} is thinking…`)
+                        }
+                      />
+                    ) : null}
+                  </ChatMessage>
+                )}
               {active && stream.connection !== "live" && (
                 <div className="row" style={{ gap: 6, marginTop: 6 }} role="status" aria-live="polite">
                   <span className={`badge ${stream.connection === "offline" ? "red" : "amber"}`}>

@@ -1933,13 +1933,64 @@ async def run_fx_acp_turn(
         async with sessions() as session:
             await admit_runtime_run(session, workspace_id, run_id, token)
 
-    project_reads = scoped_project_tools(
-        sessions,
-        scope=read_scope,
-        spec=spec,
-        embedder=embedder,
-        code_tools=code_tools,
-        web_tools=web_tools,
+    def _read_tool_label(name: str, args: dict[str, Any]) -> str:
+        target = str(
+            args.get("path")
+            or args.get("file_path")
+            or args.get("query")
+            or args.get("pattern")
+            or args.get("key")
+            or args.get("url")
+            or ""
+        ).strip()
+        if len(target) > 64:
+            target = f"{target[:61]}…"
+        pretty = name.replace("_", " ").strip()
+        if pretty:
+            pretty = pretty[0].upper() + pretty[1:]
+        return f"{pretty} {target}".strip() if target else (pretty or name)
+
+    def _with_read_activity(tools: tuple[RuntimeTool, ...] | list[RuntimeTool]) -> list[RuntimeTool]:
+        if tool_activity is None:
+            return list(tools)
+        wrapped: list[RuntimeTool] = []
+        for tool in tools:
+            def _make_runner(orig: RuntimeTool):
+                async def _exec(args: dict[str, Any]) -> str:
+                    call_id = f"read-{uuid.uuid4().hex[:12]}"
+                    label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
+                    await tool_activity(call_id, label, "running")
+                    try:
+                        out = await orig.execute(args)
+                    except BaseException:
+                        await tool_activity(call_id, label, "failed")
+                        raise
+                    await tool_activity(call_id, label, "completed")
+                    return out
+
+                return _exec
+
+            wrapped.append(
+                RuntimeTool(
+                    name=tool.name,
+                    description=tool.description,
+                    input_schema=tool.input_schema,
+                    execute=_make_runner(tool),
+                    writes=tool.writes,
+                    hands_off=tool.hands_off,
+                )
+            )
+        return wrapped
+
+    project_reads = _with_read_activity(
+        scoped_project_tools(
+            sessions,
+            scope=read_scope,
+            spec=spec,
+            embedder=embedder,
+            code_tools=code_tools,
+            web_tools=web_tools,
+        )
     )
     raw_project_writes = (
         fx_change_tools(
