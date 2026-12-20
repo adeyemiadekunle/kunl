@@ -23,8 +23,8 @@ async def test_project_activity(signup, create_team, add_member, db_client: Asyn
     await db_client.patch(f"{base}/issues/{issue['key']}", json={"priority": "high"}, headers=ada.headers)
     await db_client.post(f"{base}/issues/{issue['key']}/comments", json={"body": "Needs legal"}, headers=ada.headers)
     res = await db_client.put(
-        f"{base}/knowledge/files/requirements/product.md",
-        json={"content": "# Product\n", "base_version": 1, "message": "Scope it"},
+        f"{base}/knowledge/files/roadmap.md",
+        json={"content": "# Roadmap\n", "base_version": 1, "message": "Scope it"},
         headers=ada.headers,
     )
     assert res.status_code == 200, res.text
@@ -37,7 +37,7 @@ async def test_project_activity(signup, create_team, add_member, db_client: Asyn
         "issue.created",
     ]
     document, comment, update, created = feed
-    assert document["path"] == "requirements/product.md" and document["version"] == 2
+    assert document["path"] == "roadmap.md" and document["version"] == 2
     assert document["body"] == "Scope it" and document["actor_user_id"] == ada.id
     assert comment["body"] == "Needs legal" and comment["issue_key"] == issue["key"]
     assert update["changes"]["priority"] == ["medium", "high"]

@@ -34,17 +34,17 @@ def make_project(db_client: AsyncClient, create_team):
 async def test_write_read_and_history(signup, make_project, db_client: AsyncClient) -> None:
     ada = await signup()
     kb, _ = await make_project(ada.headers)
-    url = f"{kb}/files/requirements/product.md"
+    url = f"{kb}/files/roadmap.md"
 
     res = await db_client.put(
-        url, json={"content": "# Product\n\nDrivers.\n", "base_version": 1, "message": "first"},
+        url, json={"content": "# Roadmap\n\nDrivers.\n", "base_version": 1, "message": "first"},
         headers=ada.headers,
     )
     assert res.status_code == 200, res.text
     assert res.json()["version"] == 2 and res.json()["revision"] == 2
 
     got = (await db_client.get(url, headers=ada.headers)).json()
-    assert got["content"] == "# Product\n\nDrivers.\n"
+    assert got["content"] == "# Roadmap\n\nDrivers.\n"
 
     history = (await db_client.get(f"{url}/versions", headers=ada.headers)).json()
     assert [v["version"] for v in history] == [2, 1]
@@ -54,9 +54,9 @@ async def test_write_read_and_history(signup, make_project, db_client: AsyncClie
     assert history[1]["author_type"] == "system"
 
     diff = (await db_client.get(f"{url}/versions/2/diff", headers=ada.headers)).json()
-    assert "-# Product requirements" in diff["diff"] and "+Drivers." in diff["diff"]
+    assert "-_Milestones and what's next._" in diff["diff"] and "+Drivers." in diff["diff"]
     old = (await db_client.get(f"{url}/versions/1", headers=ada.headers)).json()
-    assert old["content"] == "# Product requirements\n"
+    assert old["content"] == "# Roadmap\n\n_Milestones and what's next._\n"
 
 
 async def test_new_file_and_unchanged_write(signup, make_project, db_client: AsyncClient) -> None:
@@ -72,7 +72,7 @@ async def test_new_file_and_unchanged_write(signup, make_project, db_client: Asy
 async def test_stale_base_version_conflicts(signup, make_project, db_client: AsyncClient) -> None:
     ada = await signup()
     kb, _ = await make_project(ada.headers)
-    url = f"{kb}/files/vision.md"
+    url = f"{kb}/files/project.md"
     await db_client.put(url, json={"content": "one", "base_version": 1}, headers=ada.headers)
     stale = await db_client.put(url, json={"content": "two", "base_version": 1}, headers=ada.headers)
     assert stale.status_code == 409 and stale.json()["type"].endswith("/version_conflict")
@@ -163,8 +163,8 @@ async def test_people_permissions(signup, make_project, add_member, db_client: A
     await add_member(project["workspace_id"], bob.id, Role.MEMBER)
 
     # Members read documents.
-    assert (await db_client.get(f"{kb}/files/vision.md", headers=bob.headers)).status_code == 200
-    denied = await db_client.put(f"{kb}/files/vision.md", json={"content": "b"}, headers=bob.headers)
+    assert (await db_client.get(f"{kb}/files/project.md", headers=bob.headers)).status_code == 200
+    denied = await db_client.put(f"{kb}/files/project.md", json={"content": "b"}, headers=bob.headers)
     assert denied.status_code == 403
     ws = f"/v1/workspaces/{project['workspace_id']}"
     grant = await db_client.patch(ws, json={"member_permissions": ["knowledge:write"]}, headers=ada.headers)
@@ -184,8 +184,8 @@ async def test_read_only_api_token_cannot_write(signup, make_project, db_client:
         await db_client.post("/v1/me/tokens", json={"name": "ro", "scopes": ["read"]}, headers=ada.headers)
     ).json()["token"]
     auth = {"Authorization": f"Bearer {token}"}
-    assert (await db_client.get(f"{kb}/files/vision.md", headers=auth)).status_code == 200
-    assert (await db_client.put(f"{kb}/files/vision.md", json={"content": "x"}, headers=auth)).status_code == 403
+    assert (await db_client.get(f"{kb}/files/project.md", headers=auth)).status_code == 200
+    assert (await db_client.put(f"{kb}/files/project.md", json={"content": "x"}, headers=auth)).status_code == 403
 
 
 async def test_agent_writes_follow_the_folder_matrix(

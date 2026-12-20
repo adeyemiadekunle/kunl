@@ -64,8 +64,8 @@ export function useRepoDependencies(scope: Scope | undefined, enabled: boolean) 
   });
 }
 
-/** The documentation agent explains the repository in the wiki: a new conversation, opened in Chat. */
-export function useExplainRepository(scope: Scope | undefined, opened: (threadId: string) => void) {
+/** Queue the documentation agent to generate or refresh repository knowledge in the background. */
+export function useExplainRepository(scope: Scope | undefined, opened?: (threadId: string) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ domains = [], refresh = false, pages = [] }: { domains?: string[]; refresh?: boolean; pages?: string[] }) =>
@@ -75,7 +75,7 @@ export function useExplainRepository(scope: Scope | undefined, opened: (threadId
           body: { domains, refresh, pages },
         }),
       ),
-    onSuccess: (run) => opened(run.thread_id),
+    onSuccess: (run) => opened?.(run.thread_id),
     onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key(scope) }),
   });

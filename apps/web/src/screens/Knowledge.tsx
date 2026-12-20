@@ -6,6 +6,7 @@ import { ActionButton } from "@kunl/ui/components/action-button";
 // as changes to approve in Chat and the Inbox.
 import { useId, useState } from "react";
 import { useGraphNeighbors } from "@/lib/graph";
+import { useExplainRepository, useRepoCoverage, useRepoPages } from "@/lib/repo-knowledge";
 import { openTask } from "../core/actions";
 
 import { oneAgentAcp } from "../core/features";
@@ -52,14 +53,28 @@ function relationshipLabel(kind: string, direction: "in" | "out") {
   return labels[kind]?.[direction === "out" ? 0 : 1] ?? "Related";
 }
 
+const HIDDEN_DOC_PREFIXES = ["agent-rules/", "templates/", "skills/"];
+
 export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "files" | "coverage" }) {
   const scope = live.ws && isLive() ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const liveFiles = useLiveKnowledgeFiles(scope);
-  const files = isLive()
+  const rawFiles = isLive()
     ? (liveFiles ?? [])
     : D()
         .knowledge.filter((f) => f.project === p.id)
         .filter((f) => !open.q || f.path.toLowerCase().includes(open.q.toLowerCase()));
+  const files = rawFiles.filter((f) => !HIDDEN_DOC_PREFIXES.some((prefix) => f.path.startsWith(prefix)));
+  const coverage = useRepoCoverage(view === "docs" ? scope : undefined);
+  const repoPages = useRepoPages(view === "docs" ? scope : undefined);
+  const [bgThread, setBgThread] = useState<string | null>(null);
+  const explain = useExplainRepository(scope, (threadId) => {
+    setBgThread(threadId);
+    toast("Updating project knowledge in background");
+  });
+  const canWrite = allowed("knowledge:write");
+  const hasRepo = Boolean(p.repo || coverage.data?.snapshot);
+  const stalePages = (repoPages.data?.pages ?? []).filter((page) => (page.stale?.length ?? 0) > 0);
+  const syncSha = coverage.data?.snapshot?.commit_sha?.slice(0, 7);
   const folderId = useId();
   const [browsing, setBrowsing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -138,13 +153,52 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
   if (view === "coverage" && isLive()) return <Coverage pid={p.id} lead={seg} openPage={(path) => openDocument(p, path)} />;
   return (
     <>
-      <div className="toolbar">{seg}</div>
+      <div className="toolbar">
+        {seg}
+        <span className="sp" />
+        {isLive() && hasRepo && canWrite && (
+          <div className="row" style={{ gap: 8 }}>
+            {syncSha && (
+              <span className="faint mono" style={{ fontSize: 12 }}>
+                {syncSha}
+              </span>
+            )}
+            {bgThread && (
+              <ActionButton className="btn btn-ghost btn-sm" onClick={() => go("chat", {}, { search: `thread=${bgThread}&project=${p.key}` })}>
+                View run
+              </ActionButton>
+            )}
+            <ActionButton className="btn btn-secondary btn-sm" disabled={explain.isPending} onClick={() => explain.mutate({ refresh: stalePages.length > 0 })}>
+              <Ic n={explain.isPending ? "spinner-gap" : "sparkles"} s={13} cls={explain.isPending ? "animate-spin" : undefined} />
+              {explain.isPending
+                ? "Starting…"
+                : stalePages.length > 0
+                  ? `Refresh ${stalePages.length} stale`
+                  : files.length === 0
+                    ? "Generate knowledge"
+                    : "Refresh from repo"}
+            </ActionButton>
+          </div>
+        )}
+      </div>
       <div className="page knowledge-documents">
         {!files.length ? (
           <div className="panel">
-            <Empty icon="book-open" title="No documents yet" text="Upload files or create documents in Chat.">
+            <Empty
+              icon="book-open"
+              title="No documents yet"
+              text={
+                hasRepo ? "Generate project knowledge from the connected repository or create documents in Chat." : "Upload files or create documents in Chat."
+              }
+            >
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                <ActionButton className="btn btn-primary btn-sm" onClick={() => go("project", { id: p.key })}>
+                {isLive() && hasRepo && canWrite && (
+                  <ActionButton className="btn btn-primary btn-sm" disabled={explain.isPending} onClick={() => explain.mutate({})}>
+                    <Ic n={explain.isPending ? "spinner-gap" : "sparkles"} s={13} cls={explain.isPending ? "animate-spin" : undefined} />
+                    {explain.isPending ? "Starting…" : "Generate from repository"}
+                  </ActionButton>
+                )}
+                <ActionButton className={`btn ${isLive() && hasRepo ? "btn-secondary" : "btn-primary"} btn-sm`} onClick={() => go("project", { id: p.key })}>
                   <Ic n="messages-square" s={13} />
                   Open Chat
                 </ActionButton>

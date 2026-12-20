@@ -459,7 +459,7 @@ async def test_a_briefing_is_one_model_call_without_tools(project, db_client: As
 async def test_briefing_is_read_only(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     agent_script.say(
-        tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # provider asks for an unoffered tool
+        tool_call("write_file", file_path="/dotrix/current-state.md", content="changed"),  # provider asks for an unoffered tool
         "Briefing: discovery phase, nothing blocked.",
     )
     res = await db_client.post(f"{base}/agent/briefing", headers=ada.headers)
@@ -468,7 +468,7 @@ async def test_briefing_is_read_only(project, db_client: AsyncClient, agent_scri
     assert brief["kind"] == "briefing" and brief["status"] == "completed"
     assert brief["reply"] == "Briefing: discovery phase, nothing blocked."
     assert brief["approvals"] == []
-    assert await read(db_client, base, "progress/blocked.md", ada.headers) == "# Blocked\n"
+    assert "Phase: _not started_" in await read(db_client, base, "current-state.md", ada.headers)
 
 
 # -- rules and errors -----------------------------------------------------------------------
