@@ -319,21 +319,27 @@ class GitHubAppClient:
             return None
         return str(data["object"]["sha"]) if data is not None else None
 
-    async def list_branches(self, full_name: str, *, token: str, limit: int = 100) -> list[str]:
-        """List branch names in `full_name` (up to `limit`, max 100)."""
-        per_page = min(max(int(limit), 1), 100)
-        branches = await self._get(f"/repos/{full_name}/branches?per_page={per_page}", token)
-        if not isinstance(branches, list):
-            raise GitHubUnavailable("GitHub returned an invalid branch list")
+    async def list_branches(self, full_name: str, *, token: str, limit: int = 300) -> list[str]:
+        """List branch names in `full_name` (paginating up to `limit`, max 300)."""
+        cap = min(max(int(limit), 1), 300)
         names: list[str] = []
         seen: set[str] = set()
-        for item in branches:
-            if not isinstance(item, dict):
-                continue
-            name = str(item.get("name") or "").strip()
-            if name and name not in seen:
-                seen.add(name)
-                names.append(name)
+        page = 1
+        while len(names) < cap:
+            per_page = min(100, cap - len(names))
+            branches = await self._get(f"/repos/{full_name}/branches?per_page={per_page}&page={page}", token)
+            if not isinstance(branches, list):
+                raise GitHubUnavailable("GitHub returned an invalid branch list")
+            for item in branches:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or "").strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    names.append(name)
+            if len(branches) < per_page:
+                break
+            page += 1
         return names
 
     async def has_branches(self, full_name: str, *, token: str) -> bool:

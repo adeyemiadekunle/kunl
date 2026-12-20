@@ -19,7 +19,7 @@ from kunl_backend.core.settings import Settings
 from kunl_backend.modules.execution.coding import guard
 from kunl_backend.modules.execution.coding.local import ONLINE
 from kunl_backend.modules.execution.coding.models import CodingRunner
-from kunl_backend.modules.integrations.connectors.models import ConnectedRepo
+from kunl_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
 from kunl_backend.modules.knowledge.code.checkouts import (
     FETCH_TIMEOUT,
     CheckoutError,
@@ -80,6 +80,19 @@ async def connected_repo_for_project(
             ConnectedRepo.project_id == project_id,
         )
     )
+
+
+async def _installation_id_for_repo(session: AsyncSession, repo: Any) -> int:
+    """Resolve the numeric GitHub installation_id for a ConnectedRepo row (or test stub)."""
+    direct = getattr(repo, "installation_id", None)
+    if isinstance(direct, int) and direct > 0:
+        return direct
+    ref = getattr(repo, "installation_ref", None)
+    if ref is not None:
+        inst = await session.get(GitHubInstallation, ref)
+        if inst is not None:
+            return int(inst.installation_id)
+    raise RepoExecutorError("This project's GitHub App installation could not be resolved")
 
 
 def _runner_is_online(runner: CodingRunner | None, project_id: uuid.UUID) -> bool:
@@ -400,12 +413,13 @@ class CloudRepoExecutor:
         path = self._checkouts.path(workspace_id, project_id)
         sha = await self._checkouts.head(workspace_id, project_id)
         if sha is None:
+            inst_id = await _installation_id_for_repo(session, repo)
             try:
                 sha = await self._checkouts.sync(
                     RepoRef(
                         workspace_id=workspace_id,
                         project_id=project_id,
-                        installation_id=repo.installation_id,
+                        installation_id=inst_id,
                         full_name=repo.full_name,
                         default_branch=repo.default_branch,
                     )
@@ -501,10 +515,11 @@ class CloudRepoExecutor:
             )
             branch_override_ref: RepoRef | None = None
             if repo is not None and target.base_branch != repo.default_branch:
+                inst_id = await _installation_id_for_repo(session, repo)
                 branch_override_ref = RepoRef(
                     workspace_id=workspace_id,
                     project_id=project_id,
-                    installation_id=repo.installation_id,
+                    installation_id=inst_id,
                     full_name=repo.full_name,
                     default_branch=target.base_branch,
                 )

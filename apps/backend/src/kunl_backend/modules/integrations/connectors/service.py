@@ -213,9 +213,11 @@ class ConnectorService:
         if installation.suspended_at is not None or current.suspended:
             raise Forbidden("This GitHub installation is suspended; restore access before listing branches")
         token = await self.app.access_token(installation.installation_id, repository_id=row.github_repo_id)
-        branches = await self.app.list_branches(row.full_name, token=token, limit=100)
+        branches = await self.app.list_branches(row.full_name, token=token, limit=300)
         if row.default_branch and row.default_branch not in branches:
             branches = [row.default_branch, *branches]
+        priority = {name: idx for idx, name in enumerate([row.default_branch, "main", "master", "staging", "develop"])}
+        branches = sorted(branches, key=lambda name: (priority.get(name, 99), name.lower()))
         return RepoBranchesRead(default_branch=row.default_branch, branches=branches)
 
     async def update_branch(self, access: ProjectAccess, data: RepoBranchUpdate) -> ConnectedRepoRead:

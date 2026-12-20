@@ -639,7 +639,18 @@
   font-family: var(--mono);
   font-size: 11.5px;
 }
-.cmp-branch-trigger,
+.cmp-branch-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 150px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cmp-branch-trigger > svg,
+.cmp-branch-badge > svg {
+  flex-shrink: 0;
+}
 .cmp-branch-badge {
   max-width: 150px;
 }
