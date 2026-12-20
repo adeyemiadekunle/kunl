@@ -324,6 +324,7 @@ async def _execute_repo_workspace_op(
     run_id: uuid.UUID,
     token: int,
     coding_location: str | None,
+    base_branch: str | None = None,
     command: RepoWorkspaceCommand,
     timeout_seconds: int = 120,
     cancel: asyncio.Event | None = None,
@@ -343,6 +344,7 @@ async def _execute_repo_workspace_op(
             thread_id=thread_id,
             owner_user_id=owner_user_id,
             requested_location=coding_location,
+            requested_base_branch=base_branch,
             settings=settings,
             sandbox=sandbox,
         )
@@ -402,6 +404,7 @@ async def _apply_repo_command_once(
     arguments: dict[str, Any],
     approval_id: uuid.UUID | None,
     coding_location: str | None = None,
+    base_branch: str | None = None,
     cancel: asyncio.Event | None = None,
     secrets_to_check: tuple[str, ...] = (),
     cloud_executor: CloudRepoExecutor | None = None,
@@ -449,6 +452,7 @@ async def _apply_repo_command_once(
                 thread_id=thread_id,
                 owner_user_id=owner_user_id,
                 requested_location=coding_location,
+                requested_base_branch=base_branch,
                 settings=settings,
                 sandbox=sandbox,
             )
@@ -478,6 +482,7 @@ async def _apply_repo_command_once(
             run_id=run_id,
             token=token,
             coding_location=coding_location,
+            base_branch=base_branch,
             command=RepoWorkspaceCommand(
                 command_id=activity_id,
                 op=op,  # type: ignore[arg-type]
@@ -639,6 +644,7 @@ async def _run_resumed_decisions(
     effective: tuple[AgentSpec, AgentPolicy, Unattended] | None = None,
     work_mode: WorkMode | None = None,
     coding_location: str | None = None,
+    base_branch: str | None = None,
     cancel: asyncio.Event | None = None,
     secrets_to_check: tuple[str, ...] = (),
     cloud_executor: CloudRepoExecutor | None = None,
@@ -724,6 +730,7 @@ async def _run_resumed_decisions(
                     arguments=approval.args or {},
                     approval_id=approval.id,
                     coding_location=coding_location,
+                    base_branch=base_branch,
                     cancel=cancel,
                     secrets_to_check=secrets_to_check,
                     cloud_executor=cloud_executor,
@@ -1101,6 +1108,7 @@ def _repo_workspace_tools(
     token: int,
     approval_mode: ApprovalMode,
     coding_location: str | None,
+    base_branch: str | None = None,
     tool_activity: ToolStateEmitter | None,
     cancel: asyncio.Event,
     secrets_to_check: tuple[str, ...],
@@ -1226,6 +1234,7 @@ def _repo_workspace_tools(
                         thread_id=thread_id,
                         owner_user_id=owner_user_id,
                         requested_location=coding_location,
+                        requested_base_branch=base_branch,
                         settings=settings,
                         sandbox=sandbox,
                     )
@@ -1258,6 +1267,7 @@ def _repo_workspace_tools(
                 arguments=args,
                 approval_id=None,
                 coding_location=coding_location,
+                base_branch=base_branch,
                 cancel=cancel,
                 secrets_to_check=secrets_to_check,
                 cloud_executor=cloud_executor,
@@ -1308,6 +1318,7 @@ def _repo_workspace_tools(
                 run_id=run_id,
                 token=token,
                 coding_location=coding_location,
+                base_branch=base_branch,
                 command=RepoWorkspaceCommand(
                     command_id=f"diff-{uuid.uuid4().hex[:12]}",
                     op="diff",
@@ -1366,6 +1377,7 @@ def _repo_workspace_tools(
                         thread_id=thread_id,
                         owner_user_id=owner_user_id,
                         requested_location=coding_location,
+                        requested_base_branch=base_branch,
                         settings=settings,
                         sandbox=sandbox,
                     )
@@ -1398,6 +1410,7 @@ def _repo_workspace_tools(
                 arguments=args,
                 approval_id=None,
                 coding_location=coding_location,
+                base_branch=base_branch,
                 cancel=cancel,
                 secrets_to_check=secrets_to_check,
                 cloud_executor=cloud_executor,
@@ -1731,6 +1744,7 @@ async def run_fx_acp_turn(
     is_swarm_turn = False
     swarm_goal = ""
     coding_location: str | None = None
+    base_branch: str | None = None
     async with sessions() as session:
         run = await admit_runtime_run(session, workspace_id, run_id, token)
         if run.chat_runtime is not ChatRuntime.FX_ACP:
@@ -1747,6 +1761,7 @@ async def run_fx_acp_turn(
         user_message = run.message
         work_mode = run.work_mode
         coding_location = run.coding_location
+        base_branch = run.base_branch
 
         swarm_enabled = bool(getattr(settings, "swarm_available", False))
         active_swarm_id = (
@@ -1905,6 +1920,7 @@ async def run_fx_acp_turn(
             effective=effective,
             work_mode=work_mode,
             coding_location=coding_location,
+            base_branch=base_branch,
             cancel=cancel_event,
             secrets_to_check=(connection.api_key,) if connection.api_key else (),
             cloud_executor=cloud_executor,
@@ -1974,6 +1990,7 @@ async def run_fx_acp_turn(
                 token=token,
                 approval_mode=approval_mode,
                 coding_location=coding_location,
+                base_branch=base_branch,
                 tool_activity=tool_activity,
                 cancel=cancel_event,
                 secrets_to_check=(connection.api_key,) if connection.api_key else (),

@@ -97,6 +97,7 @@ class GitHubApp(Protocol):
         self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
     ) -> str: ...
     async def branch_head(self, full_name: str, branch: str, *, token: str) -> str | None: ...
+    async def list_branches(self, full_name: str, *, token: str, limit: int = 100) -> list[str]: ...
     async def has_branches(self, full_name: str, *, token: str) -> bool: ...
     async def find_pull_request(self, full_name: str, head: str, *, token: str) -> PullRequest | None: ...
     async def org_installation(self, org: str) -> int: ...
@@ -317,6 +318,29 @@ class GitHubAppClient:
         except NotFound:
             return None
         return str(data["object"]["sha"]) if data is not None else None
+
+    async def list_branches(self, full_name: str, *, token: str, limit: int = 300) -> list[str]:
+        """List branch names in `full_name` (paginating up to `limit`, max 300)."""
+        cap = min(max(int(limit), 1), 300)
+        names: list[str] = []
+        seen: set[str] = set()
+        page = 1
+        while len(names) < cap:
+            per_page = min(100, cap - len(names))
+            branches = await self._get(f"/repos/{full_name}/branches?per_page={per_page}&page={page}", token)
+            if not isinstance(branches, list):
+                raise GitHubUnavailable("GitHub returned an invalid branch list")
+            for item in branches:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or "").strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    names.append(name)
+            if len(branches) < per_page:
+                break
+            page += 1
+        return names
 
     async def has_branches(self, full_name: str, *, token: str) -> bool:
         """Prove a repository has no branches with a successful, repository-scoped read."""

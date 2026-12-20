@@ -48,6 +48,7 @@ import {
   type CodingPaneId,
   type CodingView,
 } from "../../coding";
+import { BranchPicker } from "../../repositories";
 import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
 import { ScratchWorkPanel } from "./ScratchWorkPanel";
@@ -206,8 +207,10 @@ export function ProjectConversation({
   const effectiveMode: WorkMode = oneAgent ? (mode === "plan" ? "plan" : "build") : mode;
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [draftEnvironment, setDraftEnvironment] = useState<{ projectId: string; value: ChatCodingLocation } | null>(null);
+  const [draftBranch, setDraftBranch] = useState<{ projectId: string; value: string } | null>(null);
   const canPickEnvironment = canChat && allowed("agents:code");
   const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "cloud") : undefined;
+  const baseBranch = canPickEnvironment && oneAgent && p.repo ? (draftBranch?.projectId === p.id ? draftBranch.value : null) : null;
   const [chosenModel, setModel] = useState<string | null>(null);
   const [chosenEffort, setChosenEffort] = useState<string | null>(null);
 
@@ -258,8 +261,10 @@ export function ProjectConversation({
         workMode: effectiveMode,
         approvalMode: approval,
         codingLocation,
+        baseBranch,
       });
       setDraftEnvironment(null);
+      setDraftBranch(null);
       const nextPanes = swarmAvailable && isSwarmTrigger(text) && !panes.includes("swarm") ? ([...panes, "swarm"] as CodingPaneId[]) : undefined;
       if (nextPanes) setActivePane("swarm");
       openThread(run.thread_id, nextPanes);
@@ -492,6 +497,17 @@ export function ProjectConversation({
                     value={codingLocation}
                     onChange={(value) => setDraftEnvironment({ projectId: p.id, value })}
                     disabled={send.isPending}
+                  />
+                ) : undefined
+              }
+              branchPicker={
+                scope && canPickEnvironment && oneAgent && p.repo ? (
+                  <BranchPicker
+                    scope={scope}
+                    value={baseBranch}
+                    onChange={(value) => setDraftBranch({ projectId: p.id, value })}
+                    disabled={send.isPending}
+                    compact
                   />
                 ) : undefined
               }

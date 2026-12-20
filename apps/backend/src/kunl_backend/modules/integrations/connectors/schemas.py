@@ -3,9 +3,33 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from kunl_engine.boilerplates import BoilerplateId
+
+
+def normalize_branch_name(value: str | None) -> str | None:
+    """Trim and validate a Git branch name (shared across repo settings and chat overrides)."""
+    if value is None:
+        return None
+    branch = value.strip()
+    if not branch:
+        return None
+    if len(branch) > 200:
+        raise ValueError("Branch name must be 200 characters or fewer")
+    if (
+        branch.startswith("-")
+        or branch.startswith("/")
+        or branch.endswith("/")
+        or branch.endswith(".")
+        or branch.endswith(".lock")
+        or ".." in branch
+        or "//" in branch
+        or "@{" in branch
+        or any(ch.isspace() or ord(ch) < 32 or ch in "~^:?*[\\" for ch in branch)
+    ):
+        raise ValueError("Invalid Git branch name")
+    return branch
 
 
 class InstallationRead(BaseModel):
@@ -83,6 +107,29 @@ class RepoCreate(BaseModel):
     private: bool = True
     description: str = Field(default="", max_length=350)
     template: BoilerplateId = Field(default="blank", description="Starter boilerplate to commit on the default branch")
+
+
+class RepoBranchUpdate(BaseModel):
+    """Change the project's default base branch for indexing, workspaces, PRs, and push webhooks."""
+
+    default_branch: str = Field(min_length=1, max_length=200)
+
+    @field_validator("default_branch", mode="before")
+    @classmethod
+    def _validate_branch(cls, value: object) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Branch name must be a string")
+        cleaned = normalize_branch_name(value)
+        if not cleaned:
+            raise ValueError("Branch name is required")
+        return cleaned
+
+
+class RepoBranchesRead(BaseModel):
+    """Live branch list for the project's connected repository."""
+
+    default_branch: str
+    branches: list[str]
 
 
 class RepositoryReadiness(BaseModel):

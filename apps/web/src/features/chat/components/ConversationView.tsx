@@ -88,6 +88,7 @@ import { Face } from "../../../ui/face";
 import { PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { ComposerModel, EffortPick, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView, type ModelEffort } from "../../coding";
+import { BranchPicker } from "../../repositories";
 import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
@@ -569,6 +570,7 @@ export function ConversationComposer({
   draftOnly = false,
   codeLayout = false,
   environmentPicker,
+  branchPicker,
   draftActions,
   suggestions,
   onRepositoryLink,
@@ -604,6 +606,7 @@ export function ConversationComposer({
   draftOnly?: boolean;
   codeLayout?: boolean;
   environmentPicker?: ReactNode;
+  branchPicker?: ReactNode;
   draftActions?: ReactNode;
   suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
@@ -1199,6 +1202,7 @@ export function ConversationComposer({
               </button>
             )}
             {environmentPicker}
+            {branchPicker}
           </div>
         }
         sendActions={
@@ -1377,6 +1381,11 @@ export function ConversationView({
   const [pickedEnvironment, setEnvironment] = useState<ChatCodingLocation | null>(null);
   const lastLocation = runs.findLast((run) => run.source === "user" && run.requested_by_id === D().me && run.coding_location)?.coding_location;
   const codingLocation = canPickEnvironment ? (pickedEnvironment ?? (lastLocation === "local" ? "local" : "cloud")) : undefined;
+  const threadWorkspace = useThreadWorkspace(scope, id, Boolean(scope && id && oneAgentMode && p?.repo));
+  const hasRepoWorkspace = threadWorkspace.data?.kind === "repo";
+  const [pickedBranch, setPickedBranch] = useState<string | null>(null);
+  const lastBranch = runs.findLast((run) => run.source === "user" && run.requested_by_id === D().me && run.base_branch)?.base_branch ?? null;
+  const activeBaseBranch = hasRepoWorkspace ? (threadWorkspace.data?.base_branch ?? lastBranch) : (pickedBranch ?? lastBranch);
   const steering = inputBusy && !awaitingApproval && inputKind === "steer";
   const plans = useThreadPlans(scope, projectId ? id : null, runs.filter((r) => !isActive(r)).length).data ?? [];
   // Kai's sessions started from this conversation, each after the message that started it.
@@ -1416,11 +1425,23 @@ export function ConversationView({
       return submitInput.mutateAsync({ message, kind, client_id, work_mode: m, approval_mode: approval, coding_location: queuedLocation }).then((queued) => {
         retryInput.current = null;
         // The turn had just finished: this is a new message, not a follow-up.
-        if (!queued) return send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation }).then(() => {});
+        if (!queued)
+          return send
+            .mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation, baseBranch: activeBaseBranch })
+            .then(() => {});
       });
     }
     return projectId
-      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation, model: canSelectModel ? nextModel : null })
+      ? send.mutateAsync({
+          message,
+          threadId: id,
+          agent,
+          workMode: m,
+          approvalMode: approval,
+          codingLocation,
+          baseBranch: activeBaseBranch,
+          model: canSelectModel ? nextModel : null,
+        })
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
@@ -1634,6 +1655,18 @@ export function ConversationView({
                         value={codingLocation}
                         onChange={setEnvironment}
                         disabled={steering || send.isPending || submitInput.isPending}
+                      />
+                    ) : undefined
+                  }
+                  branchPicker={
+                    scope && canPickEnvironment && oneAgentMode && p?.repo ? (
+                      <BranchPicker
+                        scope={scope}
+                        value={activeBaseBranch}
+                        onChange={setPickedBranch}
+                        locked={hasRepoWorkspace}
+                        disabled={steering || send.isPending || submitInput.isPending}
+                        compact
                       />
                     ) : undefined
                   }

@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { useGraphNeighbors } from "@/lib/graph";
 import { useExplainRepository, useRepoCoverage, useRepoPages } from "@/lib/repo-knowledge";
 import { openTask } from "../core/actions";
+import { allowed } from "../core/can";
 
 import { oneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
