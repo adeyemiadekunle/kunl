@@ -430,9 +430,9 @@ test("Project Chat saves the Kai environment without starting a coding session",
   // The mobile toolbar should still fit when both the model and environment are selectable.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
-  const env = (choice: string) => page.getByRole("combobox", { name: `Kai environment: ${choice}`, exact: true });
+  const env = (choice: string) => page.getByRole("combobox", { name: `Agent environment: ${choice}`, exact: true });
   await env("Cloud").click();
-  const environments = page.getByRole("listbox", { name: "Kai environment" });
+  const environments = page.getByRole("listbox", { name: "Agent environment" });
   await expect(environments.getByRole("option", { name: "Cloud" })).toContainText("Preview Linux");
   const computer = environments.getByRole("option", { name: "Computer" });
   await expect(computer).toContainText("Studio Mac");

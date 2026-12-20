@@ -373,6 +373,8 @@ class _AnthropicCacheProxy:
 
 _UPSTREAM_MANIFEST = json.loads(Path(__file__).with_name("upstream-fx.json").read_text(encoding="utf-8"))
 _UPSTREAM_RELEASE = _UPSTREAM_MANIFEST["version"]
+# Earlier official upstream fx releases whose ACP session bundles resume cleanly on `_UPSTREAM_RELEASE`.
+_COMPATIBLE_UPSTREAM_RELEASES = frozenset({_UPSTREAM_RELEASE, "0.0.20"})
 _UPSTREAM_EXECUTABLES = frozenset(
     pin["executable_sha256"] for pin in _UPSTREAM_MANIFEST["artifacts"].values()
 )
@@ -406,9 +408,9 @@ def select_hosted_fx_binary(
                 with source:
                     metadata = json.load(source)
                 release = metadata.get("upstreamRelease")
-                if release is not None and release != _UPSTREAM_RELEASE:
+                if release is not None and release not in _COMPATIBLE_UPSTREAM_RELEASES:
                     raise ValueError("Unsupported ACP session release")
-                use_upstream = release == _UPSTREAM_RELEASE
+                use_upstream = release in _COMPATIBLE_UPSTREAM_RELEASES
         except (AttributeError, ValueError, tarfile.TarError, OSError) as exc:
             raise RuntimeError("Could not identify the saved ACP runtime") from exc
     if not use_upstream:
@@ -910,7 +912,8 @@ class FxAcpRuntime:
         try:
             if session_bundle:
                 kept = _safe_extract_session_bundle(session_bundle, fx_home)
-                if kept.get("upstreamRelease") != (_UPSTREAM_RELEASE if upstream else None):
+                saved_release = kept.get("upstreamRelease")
+                if (saved_release not in _COMPATIBLE_UPSTREAM_RELEASES) if upstream else (saved_release is not None):
                     raise RuntimeError("ACP session was saved by a different fx release")
                 candidate = kept.get("fxSession")
                 if isinstance(candidate, str) and candidate:

@@ -242,6 +242,16 @@ const TOOL_STATUS: Record<ToolActivityStatus, string> = {
   failed: "Failed",
 };
 
+const TERMINAL_RUN_STATUSES = new Set(["completed", "failed", "cancelled", "blocked"]);
+
+function displayToolStatus(tool: { status: ToolActivityStatus }, runStatus: string): { label: string; live: boolean } {
+  const unfinished = tool.status === "running" || tool.status === "awaiting_approval";
+  if (unfinished && TERMINAL_RUN_STATUSES.has(runStatus)) {
+    return { label: runStatus === "completed" ? "Ended" : "Interrupted", live: false };
+  }
+  return { label: TOOL_STATUS[tool.status], live: tool.status === "running" };
+}
+
 function RunSteps({
   scope,
   run,
@@ -299,16 +309,9 @@ function RunSteps({
             {tools.length > 0 ? (
               <Trace role="list" aria-label="Tool activity">
                 {tools.map((tool) => {
-                  const interrupted =
-                    (tool.status === "running" || tool.status === "awaiting_approval") && ["failed", "cancelled", "blocked"].includes(run.status);
-                  const status = interrupted ? "Interrupted" : TOOL_STATUS[tool.status];
+                  const { label: status, live } = displayToolStatus(tool, run.status);
                   return (
-                    <TraceLine
-                      key={tool.tool_call_id}
-                      data-tool-call-id={tool.tool_call_id}
-                      role="listitem"
-                      status={!interrupted && tool.status === "running" ? "running" : undefined}
-                    >
+                    <TraceLine key={tool.tool_call_id} data-tool-call-id={tool.tool_call_id} role="listitem" status={live ? "running" : undefined}>
                       <TraceIcon>
                         <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
                       </TraceIcon>
@@ -345,15 +348,9 @@ function RunSteps({
       {tools.length > 0 && (recent || open) && (
         <Trace className="agent-trace" role="list" aria-label="Tool activity">
           {tools.map((tool) => {
-            const interrupted = (tool.status === "running" || tool.status === "awaiting_approval") && ["failed", "cancelled", "blocked"].includes(run.status);
-            const status = interrupted ? "Interrupted" : TOOL_STATUS[tool.status];
+            const { label: status, live } = displayToolStatus(tool, run.status);
             return (
-              <TraceLine
-                key={tool.tool_call_id}
-                data-tool-call-id={tool.tool_call_id}
-                role="listitem"
-                status={!interrupted && tool.status === "running" ? "running" : undefined}
-              >
+              <TraceLine key={tool.tool_call_id} data-tool-call-id={tool.tool_call_id} role="listitem" status={live ? "running" : undefined}>
                 <TraceIcon>
                   <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
                 </TraceIcon>

@@ -323,6 +323,41 @@ async def test_hosted_upgrade_keeps_legacy_sessions_on_their_original_runtime(tm
         )
 
 
+def test_select_hosted_fx_binary_admits_compatible_earlier_upstream_release(tmp_path: Path, monkeypatch) -> None:
+    import io
+    import tarfile
+
+    upstream = tmp_path / "fx-upstream"
+    upstream.write_bytes(b"fake-upstream-binary")
+    monkeypatch.setattr(fx_acp, "_is_pinned_upstream", lambda path: path == str(upstream))
+
+    def make_bundle(release: str) -> bytes:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+            payload = json.dumps({"upstreamRelease": release}).encode("utf-8")
+            info = tarfile.TarInfo("dotrix/session.json")
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+        return buf.getvalue()
+
+    assert (
+        fx_acp.select_hosted_fx_binary(
+            existing_bundle=make_bundle("0.0.20"),
+            current_bin="fx",
+            upstream_bin=str(upstream),
+            upstream_for_new=False,
+        )
+        == str(upstream)
+    )
+    with pytest.raises(RuntimeError, match="Could not identify the saved ACP runtime"):
+        fx_acp.select_hosted_fx_binary(
+            existing_bundle=make_bundle("9.9.9"),
+            current_bin="fx",
+            upstream_bin=str(upstream),
+            upstream_for_new=False,
+        )
+
+
 def test_build_acp_settings_denies_native_tools_and_repo_config() -> None:
     s = build_acp_settings(base_url="https://api.openai.com/v1", key_env="K", model="gpt-5")
     assert s["project_config"] is False
