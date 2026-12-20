@@ -500,7 +500,7 @@ async def test_fx_acp_question_then_resume_with_mcp_tool_and_auth_check(tmp_path
         assert rt2.acp_session_id == "acp-sess-1"
         out2 = await rt2.prompt("use-tool")
         assert out2.turn.text == "Tool said: HELLO"
-        assert out2.turn.usage == {"inputTokens": 10, "outputTokens": 5}
+        assert out2.turn.usage == {"inputTokens": 10, "outputTokens": 5, "modelCalls": 2}
         assert seen_calls == ["acp-sess-1:hello"]
 
         perm_out = await rt2.prompt("probe-forbidden-perm")
@@ -612,7 +612,7 @@ async def test_fx_acp_live_steering_mid_turn(tmp_path: Path) -> None:
         assert steer_timeouts == [None]
         out = await asyncio.wait_for(task, timeout=5)
         assert out.turn.text == "Steered: Focus on security first"
-        assert out.turn.usage == {"inputTokens": 8, "outputTokens": 4}
+        assert out.turn.usage == {"inputTokens": 8, "outputTokens": 4, "modelCalls": 1}
     finally:
         await rt.close()
 

@@ -1167,6 +1167,8 @@ def _repo_workspace_tools(
             )
         return RuntimeHandoff()
 
+    patch_failures: dict[str, int] = {}
+
     async def repo_patch(args: dict[str, Any], ctx: RuntimeToolContext) -> Any:
         await authorize()
         raw_path = str(args.get("path") or "")
@@ -1175,13 +1177,25 @@ def _repo_workspace_tools(
         except RepoPathError as exc:
             raise RuntimeToolError(str(exc)) from exc
 
+        if patch_failures.get(norm_path, 0) >= 3:
+            raise RuntimeToolError(
+                f"Stopped retrying repo_patch on {norm_path} after 3 consecutive failed attempts. "
+                "Read the exact target lines first or ask the user how to proceed."
+            )
+
         delete = bool(args.get("delete", False))
         content = args.get("content")
         old_text = args.get("old_text")
         new_text = args.get("new_text")
         modes = int(content is not None) + int(old_text is not None or new_text is not None) + int(delete)
         if modes != 1 or ((old_text is None) != (new_text is None)):
+            patch_failures[norm_path] = patch_failures.get(norm_path, 0) + 1
             raise RuntimeToolError("Provide exactly one of content, old_text+new_text, or delete=True")
+        if content is not None and str(content) == "":
+            patch_failures[norm_path] = patch_failures.get(norm_path, 0) + 1
+            raise RuntimeToolError(
+                "Refusing empty content=''. Use delete=True to delete a file, or old_text+new_text to edit part of a file."
+            )
 
         activity_id = call_key(ctx.execution_id or f"acp-{run_id}", "repo_patch", args)
         if tool_activity is not None:
@@ -1252,9 +1266,11 @@ def _repo_workspace_tools(
                 local_poll_interval=local_poll_interval,
             )
         except RuntimeToolError:
+            patch_failures[norm_path] = patch_failures.get(norm_path, 0) + 1
             if tool_activity is not None:
                 await tool_activity(activity_id, f"Patch {norm_path}", "failed")
             raise
+        patch_failures.pop(norm_path, None)
         if tool_activity is not None:
             await tool_activity(activity_id, f"Patch {norm_path}", "completed", receipt=receipt)
         return json.dumps(result_payload)
