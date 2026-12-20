@@ -1325,6 +1325,14 @@ export function ConversationView({
   const ownStream = useRunStream(scope, toolRunId ?? "", Boolean(projectId) && active);
   const crossStream = useCrossStream(ws, working?.id ?? "", !projectId && active);
   const stream = projectId ? ownStream : crossStream;
+  const diffAnchorRunId = useMemo(() => {
+    if (!oneAgentMode || !scope || !id) return null;
+    for (let i = runs.length - 1; i >= 0; i -= 1) {
+      const run = runs[i]!;
+      if (run.has_trace || (run.id === toolRunId && stream.tools.length > 0)) return run.id;
+    }
+    return null;
+  }, [id, oneAgentMode, runs, scope, stream.tools.length, toolRunId]);
   const send = useSendMessage(scope);
   const compact = useCompactThread(scope);
   const models = useModels(ws).data ?? [];
@@ -1542,7 +1550,6 @@ export function ConversationView({
                 ) : (
                   <Queue entries={queueEntries} />
                 )}
-                {oneAgentMode && scope && id && <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />}
                 <ConversationComposer
                   placeholder={
                     singleProjectThread
@@ -1651,15 +1658,20 @@ export function ConversationView({
                     dockApprovals={dockApprovals}
                     beforeReply={
                       singleProjectThread && (r.has_trace || (r.id === toolRunId && stream.tools.length > 0)) ? (
-                        <RunSteps
-                          scope={scope}
-                          run={r}
-                          grouped
-                          oneAgent={oneAgentMode}
-                          recent={r.id === toolRunId}
-                          stream={r.id === working?.id ? stream : null}
-                          liveTools={r.id === toolRunId ? stream.tools : undefined}
-                        />
+                        <>
+                          <RunSteps
+                            scope={scope}
+                            run={r}
+                            grouped
+                            oneAgent={oneAgentMode}
+                            recent={r.id === toolRunId}
+                            stream={r.id === working?.id ? stream : null}
+                            liveTools={r.id === toolRunId ? stream.tools : undefined}
+                          />
+                          {oneAgentMode && scope && id && r.id === diffAnchorRunId && (
+                            <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />
+                          )}
+                        </>
                       ) : undefined
                     }
                   />

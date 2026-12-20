@@ -264,7 +264,7 @@
 }
 /* Inline workspace change diff card & upgraded chat tool status pills */
 .chat-diff-card {
-  margin: 0 0 8px;
+  margin: 8px 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface) 92%, var(--surface-2));
