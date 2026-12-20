@@ -1542,6 +1542,7 @@ export function ConversationView({
                 ) : (
                   <Queue entries={queueEntries} />
                 )}
+                {oneAgentMode && scope && id && <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />}
                 <ConversationComposer
                   placeholder={
                     singleProjectThread
@@ -1751,7 +1752,6 @@ export function ConversationView({
                   </span>
                 </div>
               )}
-              {oneAgentMode && scope && id && <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />}
             </div>
           </ChatMessageList>
         </ChatLayout>
