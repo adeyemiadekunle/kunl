@@ -21,9 +21,11 @@ from kunl_backend.modules.execution.coding.local import ONLINE
 from kunl_backend.modules.execution.coding.models import CodingRunner
 from kunl_backend.modules.integrations.connectors.models import ConnectedRepo
 from kunl_backend.modules.knowledge.code.checkouts import (
+    FETCH_TIMEOUT,
     CheckoutError,
     CodeCheckouts,
     RepoRef,
+    auth_env,
     remove_tree,
     run_git,
 )
@@ -96,6 +98,7 @@ async def resolve_repo_target(
     thread_id: uuid.UUID,
     owner_user_id: uuid.UUID,
     requested_location: str | None,
+    requested_base_branch: str | None = None,
     settings: Settings,
     sandbox: CodingSandbox | None,
     checkout_sha: str | None = None,
@@ -128,6 +131,10 @@ async def resolve_repo_target(
             raise RepoExecutorError(
                 f"This conversation's workspace is already pinned to {existing.location}; start a new chat to switch to {requested_location}"
             )
+        if requested_base_branch and existing.base_branch != requested_base_branch:
+            raise RepoExecutorError(
+                f"This conversation's workspace is already pinned to {existing.base_branch}; start a new chat to switch to {requested_base_branch}"
+            )
         if existing.location == "local":
             runner = await session.get(CodingRunner, existing.runner_id) if existing.runner_id else None
             if (
@@ -156,6 +163,8 @@ async def resolve_repo_target(
             location="cloud",
         )
 
+    effective_branch = (requested_base_branch or "").strip() or repo.default_branch
+    effective_sha = checkout_sha if effective_branch == repo.default_branch else None
     loc = requested_location or "auto"
     runners = list(
         await session.scalars(
@@ -177,8 +186,8 @@ async def resolve_repo_target(
             )
         return None, ResolvedRepoTarget(
             repo_full_name=repo.full_name,
-            base_branch=repo.default_branch,
-            base_sha=checkout_sha,
+            base_branch=effective_branch,
+            base_sha=effective_sha,
             location="local",
             runner_id=online_runner.id,
             runner_name=online_runner.name,
@@ -189,16 +198,16 @@ async def resolve_repo_target(
             raise RepoExecutorError("Cloud execution isn't enabled on this server (DOTRIX_CODING_SANDBOX)")
         return None, ResolvedRepoTarget(
             repo_full_name=repo.full_name,
-            base_branch=repo.default_branch,
-            base_sha=checkout_sha,
+            base_branch=effective_branch,
+            base_sha=effective_sha,
             location="cloud",
         )
 
     if online_runner is not None:
         return None, ResolvedRepoTarget(
             repo_full_name=repo.full_name,
-            base_branch=repo.default_branch,
-            base_sha=checkout_sha,
+            base_branch=effective_branch,
+            base_sha=effective_sha,
             location="local",
             runner_id=online_runner.id,
             runner_name=online_runner.name,
@@ -206,8 +215,8 @@ async def resolve_repo_target(
     if cloud_ok:
         return None, ResolvedRepoTarget(
             repo_full_name=repo.full_name,
-            base_branch=repo.default_branch,
-            base_sha=checkout_sha,
+            base_branch=effective_branch,
+            base_sha=effective_sha,
             location="cloud",
         )
     raise RepoExecutorError(
@@ -412,13 +421,32 @@ class CloudRepoExecutor:
         checkout_path: Path,
         saved_diff: str,
         pinned_base_sha: str | None = None,
+        branch_ref: RepoRef | None = None,
     ) -> SandboxSession:
         if self._sandbox is None:
             raise RepoExecutorError("Cloud sandbox provider is not configured")
         staged_parent = Path(tempfile.mkdtemp(prefix="dotrix-cloud-src-"))
         staged = staged_parent / "repo"
         try:
-            await asyncio.to_thread(shutil.copytree, checkout_path, staged, symlinks=True)
+            if branch_ref is not None and self._checkouts is not None and self._checkouts.remote is not None:
+                url, gh_token = await self._checkouts.remote(branch_ref)
+                env = auth_env(url, gh_token)
+                await run_git(staged_parent, "init", "-q", str(staged))
+                await run_git(
+                    staged,
+                    "fetch",
+                    "-q",
+                    "--depth",
+                    "1",
+                    "--no-tags",
+                    url,
+                    f"refs/heads/{branch_ref.default_branch}",
+                    env=env,
+                    timeout=FETCH_TIMEOUT,
+                )
+                await run_git(staged, "checkout", "-q", "--detach", "FETCH_HEAD")
+            else:
+                await asyncio.to_thread(shutil.copytree, checkout_path, staged, symlinks=True)
             if pinned_base_sha:
                 cur_head = (await run_git(staged, "rev-parse", "HEAD")).strip()
                 if cur_head != pinned_base_sha:
@@ -467,9 +495,19 @@ class CloudRepoExecutor:
     ) -> tuple[ThreadRepoWorkspace, RepoWorkspaceResult]:
         async with sessions() as session:
             await admit_runtime_run(session, workspace_id, run_id, token)
+            repo = await connected_repo_for_project(session, workspace_id, project_id)
             checkout_path, head_sha = await self.prepare_checkout(
                 session, workspace_id=workspace_id, project_id=project_id
             )
+            branch_override_ref: RepoRef | None = None
+            if repo is not None and target.base_branch != repo.default_branch:
+                branch_override_ref = RepoRef(
+                    workspace_id=workspace_id,
+                    project_id=project_id,
+                    installation_id=repo.installation_id,
+                    full_name=repo.full_name,
+                    default_branch=target.base_branch,
+                )
             ws_row = await _ensure_thread_workspace_row(
                 session,
                 workspace_id=workspace_id,
@@ -479,7 +517,7 @@ class CloudRepoExecutor:
                 target=ResolvedRepoTarget(
                     repo_full_name=target.repo_full_name,
                     base_branch=target.base_branch,
-                    base_sha=target.base_sha or head_sha,
+                    base_sha=target.base_sha or (None if branch_override_ref is not None else head_sha),
                     location="cloud",
                 ),
             )
@@ -508,6 +546,7 @@ class CloudRepoExecutor:
                     checkout_path=checkout_path,
                     saved_diff=saved_diff,
                     pinned_base_sha=pinned_base_sha,
+                    branch_ref=branch_override_ref,
                 )
                 sandbox_ref = f"{getattr(self._sandbox, 'kind', 'cloud')}:{ws_id}"
                 self._sessions[ws_id] = (box, sandbox_ref)

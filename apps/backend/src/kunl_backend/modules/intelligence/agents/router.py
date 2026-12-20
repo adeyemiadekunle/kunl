@@ -115,7 +115,7 @@ async def chat_runtime_options(access: Chatter) -> ChatRuntimeOptions:
 
 @router.post("/runs", status_code=status.HTTP_202_ACCEPTED, responses=errors(403, 409, 422, 503))
 async def create_run(
-    data: RunCreate, access: Chatter, agents: Agents, settings: SettingsDep, connected: Connected
+    data: RunCreate, access: Chatter, agents: Agents, settings: SettingsDep, connected: Connected, app: GitHubAppDep
 ) -> AgentRunRead:
     """Send a message to the project's agents: `agent` picks who answers (`auto`, the Project
     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
@@ -125,7 +125,7 @@ async def create_run(
     a new `model` on a follow-up; legacy conversations retain their model. A model outside the
     requester's available choices returns 422 `model_not_available`."""
     available = available_models(settings, access.project.model, connected=connected)
-    return await agents.create_run(access, data, available=available)
+    return await agents.create_run(access, data, available=available, github_app=app)
 
 
 @router.post("/briefing", status_code=status.HTTP_202_ACCEPTED, responses=errors(503))

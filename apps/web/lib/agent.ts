@@ -249,6 +249,7 @@ export function useSendMessage(scope: Scope | undefined) {
         planId = null,
         approvalMode = null,
         codingLocation,
+        baseBranch,
       }: {
         message: string;
         threadId: string | null;
@@ -260,6 +261,7 @@ export function useSendMessage(scope: Scope | undefined) {
         planId?: string | null;
         approvalMode?: ApprovalMode | null;
         codingLocation?: ChatCodingLocation;
+        baseBranch?: string | null;
       },
     ) =>
       unwrap(
@@ -277,6 +279,7 @@ export function useSendMessage(scope: Scope | undefined) {
             plan_id: planId,
             approval_mode: approvalMode,
             coding_location: codingLocation,
+            base_branch: baseBranch ?? null,
           },
         }),
       ),

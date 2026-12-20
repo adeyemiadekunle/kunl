@@ -4,9 +4,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from kunl_backend.modules.execution.coding.models import CodingLocation, CodingRunStatus
+from kunl_backend.modules.integrations.connectors.schemas import normalize_branch_name
 from kunl_backend.modules.intelligence.model_keys.schemas import ModelEffortRead
 from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from kunl_engine.catalog import action_for
@@ -64,12 +65,26 @@ class RunCreate(BaseModel):
         default=None, description="Where Kai may run if this turn hands off coding: auto, local or cloud. "
         "This does not start a coding run or change where Nova answers.",
     )
+    base_branch: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional repository base branch override for a new conversation's workspace.",
+    )
     plan_id: uuid.UUID | None = Field(default=None, description="Exact private plan version to build in this conversation")
     mentions: list[uuid.UUID] = Field(
         default_factory=list, max_length=20,
         description="People @mentioned (user ids). Each is told if \"@Their Name\" is in the text and they "
         "can see the project; others are ignored",
     )
+
+    @field_validator("base_branch", mode="before")
+    @classmethod
+    def _validate_base_branch(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Branch name must be a string")
+        return normalize_branch_name(value)
 
 
 class ChatRuntimeOptions(BaseModel):
@@ -508,6 +523,7 @@ class AgentRunRead(BaseModel):
         default=ApprovalMode.MANUAL, description="The approval mode in effect when it was sent",
     )
     coding_location: CodingPreference | None = None
+    base_branch: str | None = None
     conversation_model: str | None = Field(
         default=None,
         description="The model the conversation runs on (fixed when it started); null on older conversations, "

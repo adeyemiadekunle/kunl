@@ -6,6 +6,7 @@ import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sa_inspect
@@ -242,6 +243,7 @@ class AgentService:
         automation_id: uuid.UUID | None = None,
         queued_input: ChatInput | None = None,
         repository_write_paths: list[str] | None = None,
+        github_app: Any | None = None,
     ) -> AgentRunRead:
         """Start a run. A new thread gets a title: `title` if given (built-in requests), else one
         made from the message (`titles.py`; no model call), and its model, fixed from then on.
@@ -356,6 +358,72 @@ class AgentService:
             from .fx_pilot import validate_fx_pilot_model
 
             validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
+        resolved_base_branch: str | None = None
+        if interactive:
+            existing_ws = (
+                await self.session.scalar(
+                    select(ThreadRepoWorkspace).where(
+                        ThreadRepoWorkspace.workspace_id == project.workspace_id,
+                        ThreadRepoWorkspace.project_id == project.id,
+                        ThreadRepoWorkspace.thread_id == thread_id,
+                        ThreadRepoWorkspace.owner_user_id == member.user_id,
+                    )
+                )
+                if data.thread_id is not None
+                else None
+            )
+            if existing_ws is not None:
+                if data.base_branch and data.base_branch != existing_ws.base_branch:
+                    raise Unprocessable(
+                        f"This conversation's workspace is already pinned to {existing_ws.base_branch}; "
+                        f"start a new chat to switch to {data.base_branch}"
+                    )
+                resolved_base_branch = existing_ws.base_branch
+            else:
+                requested_branch = data.base_branch
+                if requested_branch is None and data.thread_id is not None:
+                    requested_branch = await self.session.scalar(
+                        select(AgentRun.base_branch)
+                        .where(
+                            AgentRun.workspace_id == project.workspace_id,
+                            AgentRun.project_id == project.id,
+                            AgentRun.thread_id == thread_id,
+                            AgentRun.requested_by_id == member.user_id,
+                            AgentRun.base_branch.is_not(None),
+                        )
+                        .order_by(AgentRun.created_at.desc())
+                        .limit(1)
+                    )
+                if requested_branch:
+                    from kunl_backend.modules.integrations.connectors.models import (
+                        ConnectedRepo,
+                        GitHubInstallation,
+                    )
+
+                    conn_repo = await self.session.scalar(
+                        select(ConnectedRepo).where(
+                            ConnectedRepo.workspace_id == project.workspace_id,
+                            ConnectedRepo.project_id == project.id,
+                        )
+                    )
+                    if (
+                        conn_repo is not None
+                        and requested_branch != conn_repo.default_branch
+                        and data.base_branch is not None
+                        and github_app is not None
+                        and getattr(github_app, "configured", False)
+                    ):
+                        inst = await self.session.get(GitHubInstallation, conn_repo.installation_ref)
+                        if inst is not None and inst.suspended_at is None:
+                            gh_token = await github_app.access_token(
+                                inst.installation_id, repository_id=conn_repo.github_repo_id
+                            )
+                            sha = await github_app.branch_head(conn_repo.full_name, requested_branch, token=gh_token)
+                            if not sha:
+                                raise Unprocessable(
+                                    f"Branch '{requested_branch}' was not found in {conn_repo.full_name}."
+                                )
+                    resolved_base_branch = requested_branch
         now = _now()
         run = AgentRun(
             id=uuid7(),
@@ -371,6 +439,7 @@ class AgentService:
             work_mode=data.work_mode,
             selected_plan_id=selected_plan.id if selected_plan else None,
             coding_location=data.coding_location if interactive else None,
+            base_branch=resolved_base_branch,
             # Automations work in Manual (their own switch governs changes without approval).
             approval_mode=effective(data.approval_mode if automation_id is None else None, member).value,
             automation_id=automation_id,

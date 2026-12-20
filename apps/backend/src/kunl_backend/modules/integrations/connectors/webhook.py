@@ -128,29 +128,40 @@ async def handle(
 
 
 async def _push(session: AsyncSession, payload: dict[str, Any]) -> tuple[str, list[uuid.UUID]]:
-    """The default branch moved: remember its latest commit (and the repo's current name)."""
+    """A tracked project branch moved: remember its latest commit (without overwriting project branch overrides)."""
     repo = payload.get("repository") or {}
     repo_id, ref, after = repo.get("id"), payload.get("ref"), payload.get("after")
-    if not repo_id or not after or ref != f"refs/heads/{repo.get('default_branch')}":
+    if not repo_id or not after or not isinstance(ref, str) or not ref.startswith("refs/heads/"):
+        return "ignored", []
+    pushed_branch = ref.removeprefix("refs/heads/")
+    if not pushed_branch:
         return "ignored", []
     values: dict[str, Any] = {
-        "last_push_sha": str(after)[:40], "last_push_at": datetime.now(UTC), "default_branch": str(repo["default_branch"]),
+        "last_push_sha": str(after)[:40],
+        "last_push_at": datetime.now(UTC),
     }
     if repo.get("full_name"):
         values["full_name"] = str(repo["full_name"])
     result = await session.execute(
-        update(ConnectedRepo).where(ConnectedRepo.github_repo_id == int(repo_id)).values(**values)
+        update(ConnectedRepo)
+        .where(
+            ConnectedRepo.github_repo_id == int(repo_id),
+            ConnectedRepo.default_branch == pushed_branch,
+        )
+        .values(**values)
         .returning(ConnectedRepo.project_id, ConnectedRepo.workspace_id)
     )
     rows = list(result.all())
+    if not rows:
+        return "ignored", []
     head = payload.get("head_commit") or {}
     lines = str(head.get("message") or "").strip().splitlines()
     message = lines[0][:150] if lines else ""
     for project_id, workspace_id in rows:
         await emit_event(
             session, workspace_id=workspace_id, project_id=project_id, event=AutomationEvent.CODE_PUSHED,
-            summary=f"Pushed to {repo['default_branch']} at {str(after)[:7]}" + (f": {message}" if message else ""),
-            details={"sha": str(after)[:40], "branch": str(repo["default_branch"])},
+            summary=f"Pushed to {pushed_branch} at {str(after)[:7]}" + (f": {message}" if message else ""),
+            details={"sha": str(after)[:40], "branch": pushed_branch},
         )
     await session.commit()
     return f"push: {len(rows)} connected", [project_id for project_id, _ in rows]

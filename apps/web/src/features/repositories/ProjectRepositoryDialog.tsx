@@ -1,4 +1,5 @@
 import type { Schemas } from "@/lib/api";
+import { useConnectedRepository, useUpdateProjectBranch } from "@/lib/repository";
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { githubRepos, githubStatus, installGitHub, repoConnected } from "../../d
 import { D, proj, render } from "../../data/store";
 import type { Project } from "../../data/types";
 import { toast } from "../../ui/toast";
+import { BranchPicker } from "./BranchPicker";
 import { RepositorySearch } from "./RepositorySearch";
 import { repoOptionId } from "./repositoryLink";
 
@@ -17,6 +19,9 @@ export function ProjectRepositoryDialog({ project, workspaceId, hint, onClose }:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const viewer = D().me;
+  const scope = { workspaceId, projectId: project.id };
+  const connectedRepo = useConnectedRepository(scope, Boolean(project.repo));
+  const updateBranch = useUpdateProjectBranch(scope);
   const status = useQuery({ queryKey: ["project-repo-status", workspaceId, viewer], queryFn: () => githubStatus(workspaceId) });
   const repos = useQuery({
     queryKey: ["project-repo-options", workspaceId, viewer],
@@ -54,7 +59,28 @@ export function ProjectRepositoryDialog({ project, workspaceId, hint, onClose }:
           <DialogTitle>Connect repository</DialogTitle>
           <DialogDescription>Choose a GitHub repository for {project.name}. Connecting enables code access for this project.</DialogDescription>
         </DialogHeader>
-        {project.repo && <p className="faint">Current repository: {project.repo}</p>}
+        {project.repo && (
+          <div className="row" style={{ justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <p className="faint" style={{ margin: 0 }}>
+              Current repository: {connectedRepo.data?.full_name ?? project.repo}
+            </p>
+            <BranchPicker
+              scope={scope}
+              value={connectedRepo.data?.default_branch}
+              disabled={busy || updateBranch.isPending}
+              label="Default base branch"
+              onChange={async (branch) => {
+                setError("");
+                try {
+                  await updateBranch.mutateAsync(branch);
+                  toast(`Base branch set to ${branch} (re-indexing in background)`);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "Could not update base branch.");
+                }
+              }}
+            />
+          </div>
+        )}
         {status.isPending ? (
           <p role="status">Checking GitHub setup…</p>
         ) : status.isError ? (

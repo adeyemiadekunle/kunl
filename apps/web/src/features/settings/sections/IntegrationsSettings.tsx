@@ -1,3 +1,4 @@
+import { useUpdateProjectBranch } from "@/lib/repository";
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { SelectField } from "@kunl/ui/components/select";
 import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
@@ -28,7 +29,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { Av, PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText } from "../primitives";
-import { githubRepositoryName, repoOptionId, SearchableRepositoryPicker } from "../../repositories";
+import { BranchPicker, githubRepositoryName, repoOptionId, SearchableRepositoryPicker } from "../../repositories";
 
 function LiveGitHub() {
   const st = useApi(githubStatus);
@@ -62,6 +63,7 @@ function LiveGitHub() {
           .catch((error: unknown) => toast(`It wasn't removed: ${errText(error)}`, { kind: "err" }));
       }}
       onInstall={() => installGitHub(st.data!)}
+      onBranchUpdated={() => repos.reload()}
     />
   );
 }
@@ -71,6 +73,41 @@ type GitHubViewStatus = {
   install_url: string | null;
   installations: { id: string; account_login: string; account_type: string; suspended: boolean; created_at: string }[];
 };
+function ConnectedRepoBranchControl({
+  projectId,
+  projectName,
+  defaultBranch,
+  disabled,
+  onUpdated,
+}: {
+  projectId: string;
+  projectName: string;
+  defaultBranch: string;
+  disabled: boolean;
+  onUpdated?: () => void;
+}) {
+  const scope = isLive() && live.ws ? { workspaceId: live.ws.id, projectId } : undefined;
+  const updateBranch = useUpdateProjectBranch(scope);
+  return (
+    <BranchPicker
+      scope={scope}
+      value={defaultBranch}
+      fallbackBranch={defaultBranch}
+      disabled={disabled || updateBranch.isPending || !scope}
+      label={`Base branch for ${projectName}`}
+      onChange={async (branch) => {
+        try {
+          await updateBranch.mutateAsync(branch);
+          onUpdated?.();
+          toast(`${projectName} base branch set to ${branch}`);
+        } catch (e) {
+          toast(`Could not update branch: ${errText(e)}`, { kind: "err", ms: 6000 });
+        }
+      }}
+    />
+  );
+}
+
 function GitHubContent({
   status: s,
   options,
@@ -79,6 +116,7 @@ function GitHubContent({
   onConnect,
   onRemove,
   onInstall,
+  onBranchUpdated,
 }: {
   status: GitHubViewStatus;
   options: Awaited<ReturnType<typeof githubRepos>> | undefined;
@@ -87,6 +125,7 @@ function GitHubContent({
   onConnect: (projectId: string, key: string, repo: Awaited<ReturnType<typeof githubRepos>>[number] | null) => void;
   onRemove: (id: string, login: string) => void;
   onInstall: () => void;
+  onBranchUpdated?: () => void;
 }) {
   const { items: projects } = useProjects();
   const byProject = new Map((options ?? []).filter((repo) => repo.project_key).map((repo) => [repo.project_key!, repo]));
@@ -163,14 +202,25 @@ function GitHubContent({
               }
               d={cur ? <span className="mono">{cur.full_name}</span> : p.repo ? <span className="mono">{p.repo}</span> : "No repository"}
             >
-              <SearchableRepositoryPicker
-                selected={cur ? repoOptionId(cur) : ""}
-                fallbackLabel={fallbackLabel}
-                disabled={!admin || busy === p.key || !options}
-                onSelect={(repo) => onConnect(p.id, p.key, repo)}
-                label={`Repository for ${p.name}`}
-                options={(options ?? []).filter((repo) => !repo.project_key || repo.project_key === p.key)}
-              />
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                {cur && (
+                  <ConnectedRepoBranchControl
+                    projectId={p.id}
+                    projectName={p.name}
+                    defaultBranch={cur.default_branch}
+                    disabled={!admin || busy === p.key}
+                    onUpdated={onBranchUpdated}
+                  />
+                )}
+                <SearchableRepositoryPicker
+                  selected={cur ? repoOptionId(cur) : ""}
+                  fallbackLabel={fallbackLabel}
+                  disabled={!admin || busy === p.key || !options}
+                  onSelect={(repo) => onConnect(p.id, p.key, repo)}
+                  label={`Repository for ${p.name}`}
+                  options={(options ?? []).filter((repo) => !repo.project_key || repo.project_key === p.key)}
+                />
+              </div>
             </SRow>
           );
         })}

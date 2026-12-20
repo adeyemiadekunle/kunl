@@ -36,6 +36,8 @@ from .schemas import (
     GitHubStatus,
     InstallationAdd,
     InstallationRead,
+    RepoBranchesRead,
+    RepoBranchUpdate,
     RepoConnect,
     RepoCreate,
     RepoOption,
@@ -130,6 +132,24 @@ async def get_project_repository(access: ProjectViewer, session: SessionDep, app
 async def repository_readiness(access: ProjectViewer, session: SessionDep, app: GitHubAppDep) -> RepositoryReadiness:
     """Check GitHub for a usable default branch before a new coding branch starts. Does not write or run a model."""
     return await ConnectorService(session, app).readiness(access.project)
+
+
+@project_router.get("/branches", responses=errors(403, 503))
+async def list_project_repository_branches(
+    access: ProjectViewer, session: SessionDep, app: GitHubAppDep
+) -> RepoBranchesRead:
+    """List live GitHub branches for the project's connected repository."""
+    return await ConnectorService(session, app).list_branches(access)
+
+
+@project_router.patch("/branch", responses=errors(403, 422, 503))
+async def update_project_repository_branch(
+    data: RepoBranchUpdate, access: ProjectManager, session: SessionDep, app: GitHubAppDep, jobs: JobsDep
+) -> ConnectedRepoRead:
+    """Change the project's default base branch (validated against GitHub) and re-index in the background."""
+    updated = await ConnectorService(session, app).update_branch(access, data)
+    await jobs.enqueue("sync_repository", project_id=str(access.project.id))
+    return await ConnectorService(session, app).connected(access) or updated
 
 
 @project_router.put("", responses=errors(403, 409, 422, 503))

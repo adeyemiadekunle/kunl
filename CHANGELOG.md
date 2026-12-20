@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Configurable base branch support: live GitHub branch listing (`GET .../repository/branches`), project-level default branch switching with GitHub validation and background re-index (`PATCH .../repository/branch`, preserved across push webhooks), and a shared searchable `BranchPicker` in Project Repository settings, Workspace Integrations, and the Project Chat composer (editable on new chats, pinned once the thread's workspace is created).
 - Inline Change Diff card (`InlineWorkspaceDiff`) in One-Agent Project Chat showing modified file counts, `+`/`-` stats, per-file chips, expandable unified diffs right inside Chat, and an `Open Changes` shortcut; upgraded chat tool status pills, fixed `.cmp-model-static` left-side clipping while running, and ensured clean paragraph breaks across ACP tool steps.
 - Added `google_genai:gemini-helium` (`minimal`–`xhigh`), `openai:gpt-6.3-astra`, and `openai:gpt-6.3-astra-fast` (`low`–`max`) to fallback model and thinking-effort catalogs, and defaulted all models supporting `medium` effort to `medium` (user-selectable) (#549).
 - E10 operational readiness tracker (`docs/kunl/E10.md`) and read-only `reconcile_coding_usage.py` aggregate cost and orphan-sandbox report (#543).

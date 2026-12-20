@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kunl_backend.core.errors import Conflict, Forbidden, NotFound
+from kunl_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from kunl_backend.core.types import AuthorType
 from kunl_backend.modules.governance.audit.service import AuditLog
 from kunl_backend.modules.identity.auth.github import GitHubClient
@@ -23,6 +23,8 @@ from .schemas import (
     GitHubStatus,
     InstallationAdd,
     InstallationRead,
+    RepoBranchesRead,
+    RepoBranchUpdate,
     RepoConnect,
     RepoCreate,
     RepoOption,
@@ -102,9 +104,9 @@ class ConnectorService:
     async def repos(self, member: Membership) -> list[RepoOption]:
         """Every repo the workspace's installations can see, with the project using each."""
         used = {
-            repo_id: key
-            for repo_id, key in await self.session.execute(
-                select(ConnectedRepo.github_repo_id, Project.key)
+            repo_id: (key, configured_branch)
+            for repo_id, key, configured_branch in await self.session.execute(
+                select(ConnectedRepo.github_repo_id, Project.key, ConnectedRepo.default_branch)
                 .join(Project, Project.id == ConnectedRepo.project_id)
                 .where(ConnectedRepo.workspace_id == member.workspace_id)
             )
@@ -119,8 +121,13 @@ class ConnectorService:
                 continue
             options += [
                 RepoOption(
-                    installation_ref=row.id, github_repo_id=r.id, full_name=r.full_name, private=r.private,
-                    default_branch=r.default_branch, html_url=r.html_url, project_key=used.get(r.id),
+                    installation_ref=row.id,
+                    github_repo_id=r.id,
+                    full_name=r.full_name,
+                    private=r.private,
+                    default_branch=(used[r.id][1] if r.id in used else r.default_branch),
+                    html_url=r.html_url,
+                    project_key=(used[r.id][0] if r.id in used else None),
                 )
                 for r in found
             ]
@@ -185,7 +192,82 @@ class ConnectorService:
         if installation.suspended_at is not None or current.suspended:
             return RepositoryReadiness(ready=False, reason="Restore the suspended GitHub App installation, then check the repository again.")
         return await self.repository_readiness(
-            installation.installation_id, row.github_repo_id, branch=branch, check_empty=check_empty,
+            installation.installation_id,
+            row.github_repo_id,
+            branch=branch or row.default_branch,
+            check_empty=check_empty,
+        )
+
+    async def list_branches(self, access: ProjectAccess) -> RepoBranchesRead:
+        """List live GitHub branches for the project's connected repository."""
+        row = await self.session.scalar(
+            select(ConnectedRepo).where(
+                ConnectedRepo.workspace_id == access.project.workspace_id,
+                ConnectedRepo.project_id == access.project.id,
+            )
+        )
+        if row is None:
+            raise NotFound("This project has no connected repo")
+        installation = await self._installation_row(access.project.workspace_id, row.installation_ref)
+        current = await self.app.installation(installation.installation_id)
+        if installation.suspended_at is not None or current.suspended:
+            raise Forbidden("This GitHub installation is suspended; restore access before listing branches")
+        token = await self.app.access_token(installation.installation_id, repository_id=row.github_repo_id)
+        branches = await self.app.list_branches(row.full_name, token=token, limit=100)
+        if row.default_branch and row.default_branch not in branches:
+            branches = [row.default_branch, *branches]
+        return RepoBranchesRead(default_branch=row.default_branch, branches=branches)
+
+    async def update_branch(self, access: ProjectAccess, data: RepoBranchUpdate) -> ConnectedRepoRead:
+        """Validate and update the project's configured default base branch."""
+        project, member = access.project, access.member
+        row = await self.session.scalar(
+            select(ConnectedRepo).where(
+                ConnectedRepo.workspace_id == project.workspace_id,
+                ConnectedRepo.project_id == project.id,
+            )
+        )
+        if row is None:
+            raise NotFound("This project has no connected repo")
+        installation = await self._installation_row(project.workspace_id, row.installation_ref)
+        current = await self.app.installation(installation.installation_id)
+        if installation.suspended_at is not None or current.suspended:
+            raise Forbidden("This GitHub installation is suspended; restore access before changing the branch")
+        token = await self.app.access_token(installation.installation_id, repository_id=row.github_repo_id)
+        sha = await self.app.branch_head(row.full_name, data.default_branch, token=token)
+        if not sha:
+            raise Unprocessable(
+                f"Branch '{data.default_branch}' was not found or has no commits in {row.full_name}."
+            )
+        previous_branch = row.default_branch
+        row.default_branch = data.default_branch
+        row.last_push_sha = sha[:40]
+        if previous_branch != data.default_branch:
+            row.checkout_sha = None
+            row.checkout_error = None
+        AuditLog(self.session).record(
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            action="github.repo_branch_changed",
+            target=row.full_name,
+            actor_type=AuthorType.USER,
+            actor_user_id=member.user_id,
+            details={"from_branch": previous_branch, "to_branch": data.default_branch, "sha": sha[:40]},
+        )
+        await self.session.commit()
+        return await self.connected(access) or ConnectedRepoRead(
+            full_name=row.full_name,
+            html_url=row.html_url,
+            private=row.private,
+            default_branch=row.default_branch,
+            account_login=installation.account_login,
+            connected_at=row.connected_at,
+            connected_by_id=row.connected_by_id,
+            last_push_sha=row.last_push_sha,
+            last_push_at=row.last_push_at,
+            checkout_sha=row.checkout_sha,
+            checked_out_at=row.checked_out_at,
+            checkout_error=row.checkout_error,
         )
 
     async def repository_readiness(
