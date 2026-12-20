@@ -16,12 +16,20 @@ let handedOff;
 let engineSession;
 const journalTurns = new Map();
 const restoredAnswers = new Map();
+const truncatedTurns = new Set();
+const acceptedSteers = new Set();
+const steerWaiters = new Map();
+const deferredSteers = [];
+const TRUNCATED_OUTPUT_NOTICE = /\n\nThe reply reached the output limit of \d+ tokens \d+ times in a row before it was complete, so fx stopped the turn\./;
 let emptyTurns = new Set();
 let observedTurnId;
 let modelPurpose;
 let replyOnly = false;
 let replyOnlySent = false;
 let restoredJournal = false;
+let usesPersistence = false;
+let hasTurnProgress = false;
+let turnFailed = false;
 let currentModel;
 let pendingModel;
 let modelCommit = Promise.resolve();
@@ -47,6 +55,12 @@ function observeModel(event) {
     replyOnly ||= observedTurnId.endsWith(".empty-reply");
     return;
   }
+  if (event.type === "turn.end") {
+    if (event.data?.outcome === "failed" || Boolean(event.data?.error)) {
+      turnFailed = true;
+    }
+    return;
+  }
   if (event.type !== "model.start" && event.type !== "model.end") return;
   const model = `${event.executionId}:${event.data.modelCallId}`;
   if (event.type === "model.start") {
@@ -67,7 +81,8 @@ function observeModel(event) {
     else emptyTurns.delete(event.turnId);
     replyObservation = { turn: event.turnId, empty };
   }
-  modelCommit = callStorage("model_end", { callId, usage: event.data.usage ?? null, replyObservation }).catch(stopMeteredTurn);
+  const usage = event.data.usage ?? (event.data.cancelled ? { inputTokens: 0, outputTokens: 0 } : null);
+  modelCommit = callStorage("model_end", { callId, usage, replyObservation }).catch(stopMeteredTurn);
 }
 
 async function meteredFetch(input, init) {
@@ -142,17 +157,51 @@ function displayAnswer(text, turnId) {
   return emptyTurns.has(turnId) && text.endsWith("Done.") ? text.slice(0, -"Done.".length).trimEnd() : text;
 }
 
+function flushDeferredSteers() {
+  if (!activeTurn || !hasTurnProgress || deferredSteers.length === 0) return;
+  while (deferredSteers.length > 0) {
+    const { message, id } = deferredSteers.shift();
+    if (id && acceptedSteers.has(id)) continue;
+    try {
+      activeTurn.steer(message, id).catch(() => {});
+    } catch {
+      // Turn may already be ending.
+    }
+  }
+}
+
 function rememberAnswers(records) {
   for (const record of records) {
     const stored = JSON.parse(Buffer.from(record.data, "base64").toString("utf8"));
     if (stored?.format !== "libfx-journal-v1" || !Array.isArray(stored.events)) throw new Error("Unsupported fx journal");
     for (const event of stored.events) {
-      if (event?.type === "turn_progress" && typeof event.turnId === "string") journalTurns.set(event.turn, event.turnId);
+      if (event?.type === "input_accepted" && typeof event.data?.id === "string") {
+        acceptedSteers.add(event.data.id);
+        const waiters = steerWaiters.get(event.data.id);
+        if (waiters) {
+          steerWaiters.delete(event.data.id);
+          for (const resolve of waiters) resolve();
+        }
+      }
+      if (event?.type === "input_withdrawn" && typeof event.data?.id === "string") {
+        acceptedSteers.delete(event.data.id);
+      }
+      if (event?.type === "turn_progress") {
+        hasTurnProgress = true;
+        if (typeof event.turnId === "string") journalTurns.set(event.turn, event.turnId);
+        flushDeferredSteers();
+      }
       if (event?.type === "turn_committed" && journalTurns.has(event.turn)) {
         if (event.data?.kind !== "assistant") continue;
         if (typeof event.data?.assistant !== "string") throw new Error("Unsupported fx turn result");
         const turnId = journalTurns.get(event.turn);
-        restoredAnswers.set(turnId, displayAnswer(event.data.assistant, turnId));
+        if (TRUNCATED_OUTPUT_NOTICE.test(event.data.assistant)) {
+          truncatedTurns.add(turnId);
+          restoredAnswers.delete(turnId);
+        } else {
+          truncatedTurns.delete(turnId);
+          restoredAnswers.set(turnId, displayAnswer(event.data.assistant, turnId));
+        }
       }
     }
   }
@@ -245,9 +294,12 @@ async function handle(command) {
     if (command.metered) {
       options.hooks = { captureContent: true, onEvent: observeModel };
       options.fetch = meteredFetch;
+    } else if (command.persistence || command.ephemeralEngine) {
+      options.hooks = { onEvent: observeModel };
     }
     if (command.persistence || command.ephemeralEngine) {
       engineSession = command.sessionId;
+      usesPersistence = Boolean(command.persistence);
       delete options.name;
       delete options.durability;
       options.sessionId = engineSession;
@@ -270,6 +322,7 @@ async function handle(command) {
     if (engine) {
       if (command.sessionId !== engineSession || activeTurn) throw new Error("Invalid engine session");
       handedOff = undefined;
+      turnFailed = false;
       observedTurnId = command.messageId;
       replyOnly = command.replyOnly === true;
       replyOnlySent = false;
@@ -293,8 +346,13 @@ async function handle(command) {
       const prompt = () => engine.prompt(command.message, { turnId: command.messageId ?? undefined, correlationId, onAmbiguous });
       // Resume the turn a dead process left open; with no open turn (it ended, or was handed off),
       // a resume that names its turn and message enters it again by ID, as a prompt would.
-      activeTurn =
-        command.op === "prompt" ? prompt() : (engine.resume({ correlationId, onAmbiguous }) ?? (command.message && command.messageId ? prompt() : null));
+      const resumedTurn = command.op === "resume" ? engine.resume({ correlationId, onAmbiguous }) : null;
+      if (!resumedTurn) {
+        acceptedSteers.clear();
+        hasTurnProgress = false;
+      }
+      deferredSteers.length = 0;
+      activeTurn = resumedTurn ?? (command.op === "prompt" || (command.message && command.messageId) ? prompt() : null);
       if (!activeTurn) {
         const text = restoredAnswers.get(command.messageId);
         if (typeof text !== "string") throw new Error("No recoverable turn");
@@ -328,21 +386,30 @@ async function handle(command) {
         if (providerLimit) throw new Error(providerLimit);
         if (outcome.error && !handedOff) throw outcome.error;
         const result = outcome.value;
+        let stopReason = handedOff ? "handoff" : result.stopReason;
+        if (!handedOff && turnFailed && stopReason === "end_turn") {
+          stopReason = "error";
+        }
         let repeated = false;
-        if (!handedOff && result.stopReason === "end_turn") {
+        if (!handedOff && stopReason === "end_turn") {
           if (emptyTurns.has(observedTurnId)) {
             text = text.trimEnd() || restoredAnswers.get(observedTurnId) || "";
           } else if (!text) {
-            if (!restoredAnswers.has(observedTurnId)) throw new Error("No recoverable completed output");
-            text = restoredAnswers.get(observedTurnId);
-            repeated = true;
+            if (truncatedTurns.has(observedTurnId)) {
+              stopReason = "max_output_tokens";
+              repeated = true;
+            } else {
+              if (!restoredAnswers.has(observedTurnId)) throw new Error("No recoverable completed output");
+              text = restoredAnswers.get(observedTurnId);
+              repeated = true;
+            }
           }
         }
         return withCorrelation(
           {
             text,
             tools,
-            stopReason: handedOff ? "handoff" : result.stopReason,
+            stopReason,
             // Recovery may omit usage incurred before handoff or process death.
             usage: repeated || restoredJournal ? null : (result?.usage ?? null),
             repeated,
@@ -388,7 +455,38 @@ async function handle(command) {
   if (command.op === "steer") {
     if (engine) {
       if (!activeTurn || command.sessionId !== engineSession) throw new Error("No active turn");
-      await activeTurn.steer(command.message, command.messageId ?? undefined);
+      const id = command.messageId ?? undefined;
+      if (id && acceptedSteers.has(id)) return { accepted: true };
+      // Work around a libfx 0.0.21 persistence bug: calling activeTurn.steer() before the
+      // turn's first `turn_progress` is journaled causes the core to abort the turn as
+      // `interrupted`/`cancelled`. Defer until the first `turn_progress` lands.
+      if (usesPersistence && !hasTurnProgress) {
+        if (!id || !deferredSteers.some((entry) => entry.id === id)) {
+          deferredSteers.push({ message: command.message, id });
+        }
+        return { accepted: true };
+      }
+      const pending = activeTurn.steer(command.message, id);
+      if (!id || !usesPersistence) {
+        await pending;
+        return { accepted: true };
+      }
+      // libfx 0.0.21 resolves activeTurn.steer() only after the core takes the
+      // steer between steps (after an in-flight model call or tool finishes).
+      // With durable persistence, once `input_accepted` is appended to the journal,
+      // the steer is durably accepted and survives process restarts.
+      const stored = new Promise((resolve) => {
+        if (acceptedSteers.has(id)) return resolve();
+        const waiters = steerWaiters.get(id) ?? [];
+        waiters.push(resolve);
+        steerWaiters.set(id, waiters);
+      });
+      try {
+        await Promise.race([pending, stored]);
+      } finally {
+        steerWaiters.delete(id);
+      }
+      pending.catch(() => {});
     } else await agent.session(command.sessionId).steer(command.message, command.messageId ? { messageId: command.messageId } : undefined);
     return { accepted: true };
   }
