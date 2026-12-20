@@ -1368,6 +1368,8 @@ class FxAcpRuntime:
                 usage = merged
         if usage is not None:
             usage["modelCalls"] = max(1, int(usage.get("modelCalls") or usage.get("model_calls") or 0), self._model_rounds)
+        elif self._model_rounds > 0:
+            usage = {"modelCalls": self._model_rounds}
         final_text = "".join(self._text)
         turn = TurnResult(
             text=final_text if final_text.strip() else "".join(self._pre_tool_text),
