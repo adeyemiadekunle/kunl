@@ -263,9 +263,24 @@ function displayToolStatus(tool: { status: ToolActivityStatus }, runStatus: stri
   return { label: TOOL_STATUS[tool.status], live: tool.status === "running", tone };
 }
 
-function InlineWorkspaceDiff({ scope, threadId, onOpenChanges }: { scope: Scope | undefined; threadId: string; onOpenChanges?: () => void }) {
+function InlineWorkspaceDiff({
+  scope,
+  threadId,
+  refreshKey,
+  onOpenChanges,
+}: {
+  scope: Scope | undefined;
+  threadId: string;
+  refreshKey: string;
+  onOpenChanges?: () => void;
+}) {
   const workspace = useThreadWorkspace(scope, threadId, Boolean(scope && threadId));
   const [expanded, setExpanded] = useState(false);
+  const refetchWorkspace = workspace.refetch;
+  useEffect(() => {
+    if (!scope || !threadId) return;
+    void refetchWorkspace();
+  }, [refetchWorkspace, refreshKey, scope, threadId]);
   const diffText = workspace.data?.diff ?? "";
   const files = useMemo(() => parseDiff(diffText), [diffText]);
   if (!files.length) return null;
@@ -1669,7 +1684,12 @@ export function ConversationView({
                             liveTools={r.id === toolRunId ? stream.tools : undefined}
                           />
                           {oneAgentMode && scope && id && r.id === diffAnchorRunId && (
-                            <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />
+                            <InlineWorkspaceDiff
+                              scope={scope}
+                              threadId={id}
+                              refreshKey={`${runs.filter((run) => !isActive(run)).length}:${stream.tools.filter((t) => t.status === "completed").length}`}
+                              onOpenChanges={onOpenChanges}
+                            />
                           )}
                         </>
                       ) : undefined
