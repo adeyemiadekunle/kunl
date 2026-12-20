@@ -80,39 +80,9 @@ def skeleton(name: str, description: str = "", readme: str | None = None) -> dic
 
     files: dict[str, str] = {
         "project.md": project_md,
-        "vision.md": "# Vision\n\n_What this project is for, who it serves, and what success looks like._\n",
-        "roadmap.md": "# Roadmap\n\n_Phases, milestones, and what's next._\n",
-        "current-state.md": "# Current state\n\nPhase: _not started_\n\n_Headline status, updated by the Project Manager._\n",
-        "requirements/product.md": "# Product requirements\n",
-        "requirements/users.md": "# Users\n\n_Who uses the product and what they need._\n",
-        "requirements/business-rules.md": "# Business rules\n",
-        "requirements/modules/README.md": _folder_readme(
-            "Modules", "Product", "One file per module or workstream, e.g. `drivers.md`."
-        ),
-        "architecture/overview.md": "# Architecture overview\n\n_Stack, main components, and how they relate._\n",
-        "architecture/database.md": "# Database\n",
-        "architecture/api.md": "# API\n",
-        "architecture/integrations.md": "# Integrations\n",
-        "decisions/README.md": _folder_readme(
-            "Decisions (ADRs)",
-            "Documentation",
-            "One file per decision: `ADR-NNN.md`, numbered in order. Never edited away; "
-            "a changed decision gets a new ADR that supersedes the old one.",
-        ),
-        "research/README.md": _folder_readme(
-            "Research", "Research", "Findings, with verified facts and sources kept apart from assumptions."
-        ),
-        "reviews/README.md": _folder_readme("Reviews", "Reviewer", "One report per code review."),
-        "progress/completed.md": "# Completed\n",
-        "progress/in-progress.md": "# In progress\n",
-        "progress/blocked.md": "# Blocked\n",
-        "issues/README.md": _folder_readme(
-            "Issues", "Project Manager", "One file per issue: `KEY-1.md`, `KEY-2.md`, ..."
-        ),
-        "sprints/README.md": _folder_readme("Sprints", "Project Manager", "One file per sprint."),
-        "docs/README.md": _folder_readme(
-            "Docs", "Documentation", "Index of ingested documents (normalised to markdown)."
-        ),
+        "architecture/overview.md": "# Architecture overview\n\n_Stack, main components, entry points, and how to run or test._\n",
+        "current-state.md": "# Current state\n\nPhase: _not started_\n\n_Current focus and recent changes._\n",
+        "roadmap.md": "# Roadmap\n\n_Milestones and what's next._\n",
     }
     files.update(default_rules(name))
     files.update(default_templates())

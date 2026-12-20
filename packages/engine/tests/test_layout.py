@@ -3,24 +3,26 @@ import pytest
 from kunl_engine.layout import AGENTS, InvalidPath, normalize_path, skeleton
 
 
-def test_skeleton_has_the_prd_structure() -> None:
+def test_skeleton_has_the_lean_core_structure() -> None:
     files = skeleton("Kunemi", "Logistics platform")
     for path in (
         "project.md",
-        "vision.md",
-        "roadmap.md",
-        "current-state.md",
-        "requirements/product.md",
-        "requirements/users.md",
-        "requirements/business-rules.md",
         "architecture/overview.md",
-        "decisions/README.md",
-        "progress/completed.md",
-        "issues/README.md",
-        "sprints/README.md",
+        "current-state.md",
+        "roadmap.md",
         "agent-rules/base.md",
     ):
         assert path in files, path
+    for removed in (
+        "vision.md",
+        "requirements/business-rules.md",
+        "progress/completed.md",
+        "issues/README.md",
+        "sprints/README.md",
+        "reviews/README.md",
+        "docs/README.md",
+    ):
+        assert removed not in files, removed
     assert {f"agent-rules/{a}.md" for a in AGENTS} <= set(files)
     assert all(normalize_path(p) == p for p in files)  # every skeleton path is valid
 
