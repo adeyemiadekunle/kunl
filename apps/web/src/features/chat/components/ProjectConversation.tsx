@@ -210,7 +210,7 @@ export function ProjectConversation({
   const [draftBranch, setDraftBranch] = useState<{ projectId: string; value: string } | null>(null);
   const canPickEnvironment = canChat && allowed("agents:code");
   const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "cloud") : undefined;
-  const baseBranch = canPickEnvironment && p.repo ? (draftBranch?.projectId === p.id ? draftBranch.value : null) : null;
+  const baseBranch = canPickEnvironment && oneAgent && p.repo ? (draftBranch?.projectId === p.id ? draftBranch.value : null) : null;
   const [chosenModel, setModel] = useState<string | null>(null);
   const [chosenEffort, setChosenEffort] = useState<string | null>(null);
 
@@ -501,7 +501,7 @@ export function ProjectConversation({
                 ) : undefined
               }
               branchPicker={
-                scope && canPickEnvironment && p.repo ? (
+                scope && canPickEnvironment && oneAgent && p.repo ? (
                   <BranchPicker
                     scope={scope}
                     value={baseBranch}

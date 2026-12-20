@@ -1659,7 +1659,7 @@ export function ConversationView({
                     ) : undefined
                   }
                   branchPicker={
-                    scope && canPickEnvironment && p?.repo ? (
+                    scope && canPickEnvironment && oneAgentMode && p?.repo ? (
                       <BranchPicker
                         scope={scope}
                         value={activeBaseBranch}
