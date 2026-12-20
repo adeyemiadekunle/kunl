@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Inline Change Diff card (`InlineWorkspaceDiff`) in One-Agent Project Chat showing modified file counts, `+`/`-` stats, per-file chips, expandable unified diffs right inside Chat, and an `Open Changes` shortcut; upgraded chat tool status pills, fixed `.cmp-model-static` left-side clipping while running, and ensured clean paragraph breaks across ACP tool steps.
 - Added `google_genai:gemini-helium` (`minimal`–`xhigh`), `openai:gpt-6.3-astra`, and `openai:gpt-6.3-astra-fast` (`low`–`max`) to fallback model and thinking-effort catalogs, and defaulted all models supporting `medium` effort to `medium` (user-selectable) (#549).
 - E10 operational readiness tracker (`docs/kunl/E10.md`) and read-only `reconcile_coding_usage.py` aggregate cost and orphan-sandbox report (#543).
 - GHCR mirror workflow (`.github/workflows/mirror-ci-images.yml`) for CI Postgres (`pgvector`) and Redis service images (#540).

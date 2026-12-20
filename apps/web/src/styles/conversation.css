@@ -262,6 +262,150 @@
   position: relative;
   display: inline-flex;
 }
+/* Inline workspace change diff card & upgraded chat tool status pills */
+.chat-diff-card {
+  margin: 14px 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface-2));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+}
+.chat-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  flex-wrap: wrap;
+}
+.chat-diff-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.chat-diff-summary:hover {
+  color: var(--text);
+  opacity: 0.92;
+}
+.chat-diff-count {
+  letter-spacing: -0.01em;
+}
+.chat-diff-stat {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.chat-diff-stat.add {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+.chat-diff-stat.del {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+}
+.chat-diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-diff-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+.chat-diff-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.chat-diff-file-chip:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--surface));
+  color: var(--text);
+}
+.chat-diff-kind {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.chat-diff-kind.added {
+  color: var(--green);
+}
+.chat-diff-kind.deleted {
+  color: var(--red);
+}
+.chat-diff-kind.modified {
+  color: var(--amber);
+}
+.chat-diff-body {
+  border-top: 1px solid var(--divider);
+  padding: 10px 12px 12px;
+  max-height: 420px;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.tool-status-pill {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.tool-status-pill.is-completed {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.tool-status-pill.is-failed {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+}
+.tool-status-pill.is-running {
+  color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 14%, transparent);
+}
+.tool-status-pill.is-ended {
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+
+.project-code-chat .prose {
+  line-height: 1.64;
+}
+.project-code-chat .prose p + p {
+  margin-top: 0.85em;
+}
+.project-code-chat .chat-messages-inner {
+  padding-bottom: 40px;
+}
+
 .fpick .pick-open {
   display: inline-flex;
   align-items: center;

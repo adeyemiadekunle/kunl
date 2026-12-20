@@ -20,6 +20,7 @@ import {
   useSubmitChatInput,
   useThread,
   useThreadPlans,
+  useThreadWorkspace,
   useWorkspaceSkills,
   wasStopped,
   type ApprovalMode,
@@ -36,6 +37,8 @@ import { useKnowledge } from "@/lib/knowledge";
 import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
 import { isSwarmTrigger, stripSwarmTrigger } from "@/lib/swarm";
 import { useConversationTasks, useReviewRuns } from "@/lib/team";
+import { parseDiff } from "../../../core/kaiWork";
+import { ChangeList } from "../../coding";
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { Suggestions } from "@kunl/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
@@ -244,12 +247,78 @@ const TOOL_STATUS: Record<ToolActivityStatus, string> = {
 
 const TERMINAL_RUN_STATUSES = new Set(["completed", "failed", "cancelled", "blocked"]);
 
-function displayToolStatus(tool: { status: ToolActivityStatus }, runStatus: string): { label: string; live: boolean } {
+function displayToolStatus(tool: { status: ToolActivityStatus }, runStatus: string): { label: string; live: boolean; tone: string } {
   const unfinished = tool.status === "running" || tool.status === "awaiting_approval";
   if (unfinished && TERMINAL_RUN_STATUSES.has(runStatus)) {
-    return { label: runStatus === "completed" ? "Ended" : "Interrupted", live: false };
+    return { label: runStatus === "completed" ? "Ended" : "Interrupted", live: false, tone: "ended" };
   }
-  return { label: TOOL_STATUS[tool.status], live: tool.status === "running" };
+  const tone =
+    tool.status === "completed"
+      ? "completed"
+      : tool.status === "failed" || tool.status === "rejected"
+        ? "failed"
+        : tool.status === "running"
+          ? "running"
+          : "ended";
+  return { label: TOOL_STATUS[tool.status], live: tool.status === "running", tone };
+}
+
+function InlineWorkspaceDiff({ scope, threadId, onOpenChanges }: { scope: Scope | undefined; threadId: string; onOpenChanges?: () => void }) {
+  const workspace = useThreadWorkspace(scope, threadId, Boolean(scope && threadId));
+  const [expanded, setExpanded] = useState(false);
+  const diffText = workspace.data?.diff ?? "";
+  const files = useMemo(() => parseDiff(diffText), [diffText]);
+  if (!files.length) return null;
+  const added = files.reduce((sum, f) => sum + f.added, 0);
+  const removed = files.reduce((sum, f) => sum + f.removed, 0);
+  return (
+    <section className="chat-diff-card" aria-label="Workspace changes">
+      <div className="chat-diff-head">
+        <button type="button" className="chat-diff-summary" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          <Ic n={expanded ? "chevron-down" : "chevron-right"} s={13} />
+          <Ic n="file-diff" s={14} />
+          <span className="chat-diff-count">
+            {files.length} {files.length === 1 ? "file" : "files"} changed
+          </span>
+          <span className="chat-diff-stat add">+{added}</span>
+          <span className="chat-diff-stat del">-{removed}</span>
+        </button>
+        <div className="chat-diff-actions">
+          <ActionButton className="btn btn-ghost btn-sm" onClick={() => setExpanded((open) => !open)}>
+            {expanded ? "Hide diff" : "Show diff"}
+          </ActionButton>
+          {onOpenChanges && (
+            <ActionButton className="btn btn-secondary btn-sm" onClick={onOpenChanges}>
+              <Ic n="panel-right" s={12} />
+              Open Changes
+            </ActionButton>
+          )}
+        </div>
+      </div>
+      {!expanded && (
+        <div className="chat-diff-files">
+          {files.slice(0, 6).map((file) => (
+            <button key={file.path} type="button" className="chat-diff-file-chip" onClick={() => setExpanded(true)}>
+              <span className={`chat-diff-kind ${file.status}`}>{file.status === "added" ? "A" : file.status === "deleted" ? "D" : "M"}</span>
+              <span className="mono trunc">{file.path}</span>
+              <span className="chat-diff-stat add">+{file.added}</span>
+              {file.removed > 0 && <span className="chat-diff-stat del">-{file.removed}</span>}
+            </button>
+          ))}
+          {files.length > 6 && (
+            <span className="faint" style={{ fontSize: 12 }}>
+              +{files.length - 6} more
+            </span>
+          )}
+        </div>
+      )}
+      {expanded && (
+        <div className="chat-diff-body">
+          <ChangeList files={files} loading={workspace.isLoading} turn={{ status: "draft_ready", turn: Math.max(1, workspace.data?.revision ?? 1) }} />
+        </div>
+      )}
+    </section>
+  );
 }
 
 function RunSteps({
@@ -309,14 +378,14 @@ function RunSteps({
             {tools.length > 0 ? (
               <Trace role="list" aria-label="Tool activity">
                 {tools.map((tool) => {
-                  const { label: status, live } = displayToolStatus(tool, run.status);
+                  const { label: status, live, tone } = displayToolStatus(tool, run.status);
                   return (
                     <TraceLine key={tool.tool_call_id} data-tool-call-id={tool.tool_call_id} role="listitem" status={live ? "running" : undefined}>
                       <TraceIcon>
                         <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
                       </TraceIcon>
                       <TraceTitle>{tool.label}</TraceTitle>
-                      <span className="faint" role="status">
+                      <span className={`tool-status-pill is-${tone}`} role="status">
                         {status}
                       </span>
                     </TraceLine>
@@ -348,14 +417,14 @@ function RunSteps({
       {tools.length > 0 && (recent || open) && (
         <Trace className="agent-trace" role="list" aria-label="Tool activity">
           {tools.map((tool) => {
-            const { label: status, live } = displayToolStatus(tool, run.status);
+            const { label: status, live, tone } = displayToolStatus(tool, run.status);
             return (
               <TraceLine key={tool.tool_call_id} data-tool-call-id={tool.tool_call_id} role="listitem" status={live ? "running" : undefined}>
                 <TraceIcon>
                   <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
                 </TraceIcon>
                 <TraceTitle>{tool.label}</TraceTitle>
-                <span className="faint" role="status">
+                <span className={`tool-status-pill is-${tone}`} role="status">
                   {status}
                 </span>
               </TraceLine>
@@ -1164,6 +1233,7 @@ export function ConversationView({
   onRepositoryLink,
   swarmAvailable = false,
   onSwarmStart,
+  onOpenChanges,
 }: {
   id: string;
   projectId: string | null;
@@ -1186,6 +1256,7 @@ export function ConversationView({
   onRepositoryLink?: (name: string) => void;
   swarmAvailable?: boolean;
   onSwarmStart?: () => void;
+  onOpenChanges?: () => void;
 }) {
   const { items: agents } = useAgents();
   const serverOneAgent = useOneAgentAcp();
@@ -1680,6 +1751,7 @@ export function ConversationView({
                   </span>
                 </div>
               )}
+              {oneAgentMode && scope && id && <InlineWorkspaceDiff scope={scope} threadId={id} onOpenChanges={onOpenChanges} />}
             </div>
           </ChatMessageList>
         </ChatLayout>
