@@ -233,7 +233,7 @@ class CodingService:
         if location is CodingLocation.LOCAL:
             runner, reason = await self.local_availability(project, user_id)
             if reason or not runner:
-                raise CodingUnavailable(reason or "Update dotrix runner to code with Kai's built-in runtime")
+                raise CodingUnavailable(reason or "Update kunl runner to code with Agent's built-in runtime")
             selected = agent or CodingAgent.FX
             if selected is not CodingAgent.FX:
                 raise Unprocessable("Only Kai's built-in coding runtime is supported for new sessions")
@@ -329,14 +329,14 @@ class CodingService:
             CodingRunner.revoked_at.is_(None), CodingRunner.project_ids.contains([str(project.id)]),
         ).order_by(CodingRunner.last_seen_at.desc()))) if user_id else []
         if not runners:
-            return None, f"Run `dotrix runner` in a checkout of {project.key} on your computer first"
+            return None, f"Run `kunl runner` in a checkout of {project.key} on your computer first"
         cutoff = datetime.now(UTC) - ONLINE
         online = [r for r in runners if r.last_seen_at > cutoff]
         if not online:
             return runners[0], f"{runners[0].name} is offline. Bring it online to run locally, or switch to Cloud."
         compatible = next((r for r in online if CodingAgent.FX.value in (r.tools or ())), None)
         if compatible is None:
-            return online[0], f"Update dotrix runner on {online[0].name} to code with Kai's built-in runtime"
+            return online[0], f"Update kunl runner on {online[0].name} to code with Agent's built-in runtime"
         return compatible, await self._publishable(project)
 
     async def _publishable(self, project: Project) -> str | None:

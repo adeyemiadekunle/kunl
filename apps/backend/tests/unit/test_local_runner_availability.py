@@ -53,7 +53,7 @@ async def test_local_availability_rejects_runner_without_fx() -> None:
 
     assert runner is legacy_runner
     assert reason is not None
-    assert "Update dotrix runner" in reason
+    assert "Update kunl runner" in reason
 
 
 @pytest.mark.asyncio

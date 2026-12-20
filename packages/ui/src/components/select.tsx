@@ -41,8 +41,8 @@ function SelectGroup({ ...props }: React.ComponentProps<typeof UiSelectGroup>) {
   return <UiSelectGroup {...props} />;
 }
 
-function SelectValue({ ...props }: React.ComponentProps<typeof UiSelectValue>) {
-  return <UiSelectValue {...props} />;
+function SelectValue({ className, ...props }: React.ComponentProps<typeof UiSelectValue>) {
+  return <UiSelectValue data-slot="select-value" className={cn("min-w-0 truncate", className)} {...props} />;
 }
 
 function SelectTrigger({
@@ -61,7 +61,7 @@ function SelectTrigger({
       data-size={size}
       data-variant={variant}
       className={cn(
-        "group/select-trigger inline-flex w-fit cursor-pointer items-center justify-between gap-2 text-left font-normal whitespace-nowrap text-[var(--text)] transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:border-[var(--acc)] focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-[var(--red)] data-[placeholder]:text-[var(--text-3)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2",
+        "group/select-trigger inline-flex max-w-full min-w-0 w-fit cursor-pointer items-center justify-between gap-2 overflow-hidden text-left font-normal whitespace-nowrap text-[var(--text)] transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:border-[var(--acc)] focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-[var(--red)] data-[placeholder]:text-[var(--text-3)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate",
         size === "sm" && "h-7 gap-1.5 rounded-[7px] px-2.5 text-[12.5px]",
         size === "default" && "h-8 rounded-[8px] px-3 text-[13.5px]",
         size === "lg" && "h-9 rounded-[10px] px-3.5 text-[14px]",

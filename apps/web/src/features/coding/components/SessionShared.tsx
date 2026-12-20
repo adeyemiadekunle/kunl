@@ -139,7 +139,7 @@ export function WhereItCodes({
       ) : (
         !canAdd && (
           <span className="composer-menu-note" title={localWhy ?? undefined}>
-            Run <InlineCode>dotrix runner</InlineCode> in your checkout, or use the desktop app
+            Run <InlineCode>kunl runner</InlineCode> in your checkout, or use the desktop app
           </span>
         )
       )}

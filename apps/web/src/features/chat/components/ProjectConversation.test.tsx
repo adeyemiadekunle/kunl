@@ -172,7 +172,7 @@ describe("ProjectConversation primary selection", () => {
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
       expect(html).not.toContain('data-thread="thread-1"');
-      expect(html).toContain("Brief Nova on Unified");
+      expect(html).toContain("Brief Agent on Unified");
       expect(html).toContain("Chat history");
     } finally {
       mockSearch = "thread=thread-1";
@@ -185,7 +185,7 @@ describe("ProjectConversation primary selection", () => {
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
       expect(html).toContain("Couldn’t load the project conversation.");
-      expect(html).not.toContain("Brief Nova on");
+      expect(html).not.toContain("Brief Agent on");
     } finally {
       mockSearch = "thread=thread-1";
       mockThreadError = false;

@@ -7,6 +7,7 @@ import dataclasses
 import json
 import logging
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -29,6 +30,28 @@ from .base import (
 from .local import remove_tree
 
 logger = logging.getLogger(__name__)
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_BOX_LINE = re.compile(r"^[\s│├└┌┐┘─┬┴┼]+")
+_ERROR_HINT = re.compile(r"\b(error|failed|denied|refused|not found|timeout|invalid|missing|cannot|unable)\b", re.I)
+
+
+def _openshell_error_detail(stderr: str, code: int) -> str:
+    """Extract the most useful diagnostic line from formatted OpenShell CLI stderr."""
+    clean = _ANSI_ESCAPE.sub("", stderr or "")
+    lines = [line.strip() for line in clean.splitlines() if line.strip()]
+    if not lines:
+        return str(code)
+    meaningful = [line for line in lines if not _BOX_LINE.match(line)]
+    for line in reversed(meaningful):
+        if _ERROR_HINT.search(line):
+            return line[:300]
+    if meaningful:
+        return meaningful[-1][:300]
+    # All lines were tree/box-formatted: strip leading box chars and join the last two.
+    stripped = [_BOX_LINE.sub("", line).strip() for line in lines]
+    stripped = [line for line in stripped if line]
+    return " · ".join(stripped[-2:])[:300] if stripped else str(code)
 
 def openshell_endpoint(entry: str) -> dict:
     """One network policy entry (`host`, `*.domain`, either with `:port`; network_policy.py) as an OpenShell endpoint:
@@ -151,8 +174,8 @@ class OpenShellSandbox:
         if result.timed_out:
             raise SandboxError(f"openshell {args[0]} {args[1]} took too long")
         if result.code != 0:
-            lines = result.stderr.strip().splitlines()
-            raise SandboxError(f"openshell {args[0]} {args[1]} failed: {lines[-1][:300] if lines else result.code}")
+            logger.warning("openshell %s %s failed (code=%s): %s", args[0], args[1], result.code, result.stderr.strip()[:2000])
+            raise SandboxError(f"openshell {args[0]} {args[1]} failed: {_openshell_error_detail(result.stderr, result.code)}")
         return result.stdout
 
     async def open(

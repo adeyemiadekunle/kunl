@@ -330,7 +330,7 @@ class LocalRunners:
             CodingRunner.user_id == member.user_id, CodingRunner.revoked_at.is_(None),
         ).with_for_update())
         if runner is None:
-            raise NotFound("Runner not found (revoked? register it again with `dotrix runner`)")
+            raise NotFound("Runner not found (revoked? register it again with `kunl runner`)")
         return runner
 
     async def _held(

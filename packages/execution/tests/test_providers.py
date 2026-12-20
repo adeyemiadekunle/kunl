@@ -144,3 +144,15 @@ async def test_warm_pool_reuses_and_retires_session() -> None:
     assert await pool.put(sess_id, ws_id, box, "cred-a") == []
     assert await pool.close(sess_id) is True
     assert closed == ["one"]
+
+
+def test_openshell_error_detail_skips_box_drawing_tree_lines():
+    from kunl_execution.providers.openshell import _openshell_error_detail
+
+    stderr = (
+        "\x1b[31mError: failed to create sandbox: TLS CA secret not found\x1b[0m\n"
+        "  │ manifests/tls-ca-48d23a3\n"
+    )
+    assert _openshell_error_detail(stderr, 1) == "Error: failed to create sandbox: TLS CA secret not found"
+    assert _openshell_error_detail("  │ manifests/tls-ca-48d23a3\n", 1) == "manifests/tls-ca-48d23a3"
+    assert _openshell_error_detail("", 2) == "2"
