@@ -554,6 +554,7 @@ export function ProjectConversation({
         headerActions={toolbarRight}
         swarmAvailable={swarmAvailable}
         onSwarmStart={openSwarmPane}
+        onOpenChanges={oneAgent ? () => addPane("changes") : undefined}
         participantsControl={oneAgent ? undefined : threadAgents}
         betweenMessagesAndComposer={oneAgent ? undefined : otherCodingSection}
       />

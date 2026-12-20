@@ -1184,8 +1184,12 @@ class FxAcpRuntime:
                 delta = str(content["text"])
                 if self._needs_paragraph_break:
                     self._needs_paragraph_break = False
-                    if self._text and not self._text[-1].endswith("\n") and not delta.startswith("\n"):
-                        delta = "\n\n" + delta
+                    tail = "".join(self._text[-2:])
+                    if tail and not tail.endswith("\n\n") and not delta.startswith("\n\n"):
+                        if tail.endswith("\n") or delta.startswith("\n"):
+                            delta = "\n" + delta
+                        else:
+                            delta = "\n\n" + delta
                 if self._thought_tail:
                     self._needs_thought_break = True
                 self._text.append(delta)
