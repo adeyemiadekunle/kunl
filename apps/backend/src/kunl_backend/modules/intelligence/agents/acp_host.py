@@ -1955,31 +1955,64 @@ async def run_fx_acp_turn(
             return list(tools)
         wrapped: list[RuntimeTool] = []
         for tool in tools:
-            def _make_runner(orig: RuntimeTool):
-                async def _exec(args: dict[str, Any]) -> str:
-                    call_id = f"read-{uuid.uuid4().hex[:12]}"
-                    label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
-                    await tool_activity(call_id, label, "running")
-                    try:
-                        out = await orig.execute(args)
-                    except BaseException:
-                        await tool_activity(call_id, label, "failed")
-                        raise
-                    await tool_activity(call_id, label, "completed")
-                    return out
+            if tool.execute_scoped is not None:
+                def _make_scoped(orig: RuntimeTool):
+                    async def _exec_scoped(args: dict[str, Any], ctx: RuntimeToolContext) -> str:
+                        call_id = ctx.execution_id or f"read-{uuid.uuid4().hex[:12]}"
+                        label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
+                        await tool_activity(call_id, label, "running")
+                        try:
+                            assert orig.execute_scoped is not None
+                            out = await orig.execute_scoped(args, ctx)
+                        except BaseException:
+                            await tool_activity(call_id, label, "failed")
+                            raise
+                        await tool_activity(call_id, label, "completed")
+                        return out
 
-                return _exec
+                    return _exec_scoped
 
-            wrapped.append(
-                RuntimeTool(
-                    name=tool.name,
-                    description=tool.description,
-                    input_schema=tool.input_schema,
-                    execute=_make_runner(tool),
-                    writes=tool.writes,
-                    hands_off=tool.hands_off,
+                wrapped.append(
+                    RuntimeTool(
+                        name=tool.name,
+                        description=tool.description,
+                        input_schema=tool.input_schema,
+                        execute=None,
+                        execute_scoped=_make_scoped(tool),
+                        idempotent=tool.idempotent,
+                        writes=tool.writes,
+                        hands_off=tool.hands_off,
+                    )
                 )
-            )
+            else:
+                def _make_runner(orig: RuntimeTool):
+                    async def _exec(args: dict[str, Any]) -> str:
+                        call_id = f"read-{uuid.uuid4().hex[:12]}"
+                        label = _read_tool_label(orig.name, args if isinstance(args, dict) else {})
+                        await tool_activity(call_id, label, "running")
+                        try:
+                            assert orig.execute is not None
+                            out = await orig.execute(args)
+                        except BaseException:
+                            await tool_activity(call_id, label, "failed")
+                            raise
+                        await tool_activity(call_id, label, "completed")
+                        return out
+
+                    return _exec
+
+                wrapped.append(
+                    RuntimeTool(
+                        name=tool.name,
+                        description=tool.description,
+                        input_schema=tool.input_schema,
+                        execute=_make_runner(tool),
+                        execute_scoped=None,
+                        idempotent=tool.idempotent,
+                        writes=tool.writes,
+                        hands_off=tool.hands_off,
+                    )
+                )
         return wrapped
 
     project_reads = _with_read_activity(
