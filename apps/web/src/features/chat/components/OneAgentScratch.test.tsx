@@ -452,7 +452,7 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
 
     expect(el.textContent).not.toContain("Past conversation · read only");
     expect(el.querySelector(".project-reply-author")).toBeNull();
-    expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask Nova about One Agent");
+    expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask Agent about One Agent");
     expect(el.querySelector("textarea")).not.toBeNull();
 
     // Clean thread: no role badge, no default work-mode tag, no legacy cards, no inline View changes button.

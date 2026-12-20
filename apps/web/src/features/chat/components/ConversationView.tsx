@@ -191,7 +191,7 @@ function RunMessages({
               </TraceLine>
             </Trace>
           )}
-          {broke && <RunFailure who={oneAgent ? "Nova" : agentName(handleOf(run.agent))} message={run.error} />}
+          {broke && <RunFailure who={oneAgent ? "Agent" : agentName(handleOf(run.agent))} message={run.error} />}
           {!oneAgent && !codeLayout && publication}
           {projectId && !(oneAgent && dockApprovals) && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
           {!oneAgent && !codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
@@ -1479,12 +1479,12 @@ export function ConversationView({
                     singleProjectThread
                       ? oneAgentMode
                         ? p
-                          ? `Ask Nova about ${p.name}`
-                          : "Ask Nova about this project"
-                        : "Ask Nova about this project"
+                          ? `Ask Agent about ${p.name}`
+                          : "Ask Agent about this project"
+                        : "Ask Agent about this project"
                       : oneAgentMode
                         ? "Ask Agent, or type /compact"
-                        : "Ask Nova, or type /compact or @ to pick a mode"
+                        : "Ask Agent, or type /compact or @ to pick a mode"
                   }
                   key={initialDraft ?? ""}
                   draftActions={

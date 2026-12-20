@@ -464,13 +464,13 @@ export function ProjectConversation({
         <div className="ns">
           <div className="ns-mid">
             <AgentIcon size={42} mood="idle" />
-            <h2 className="ns-title">{oneAgent ? p.name : `Brief Nova on ${p.name}`}</h2>
+            <h2 className="ns-title">{oneAgent ? p.name : `Brief Agent on ${p.name}`}</h2>
           </div>
           <div className="ns-bottom">
             <ConversationComposer
               codeLayout
               scope={scope}
-              placeholder={`Ask Nova about ${p.name}`}
+              placeholder={`Ask Agent about ${p.name}`}
               agent="auto"
               model={model}
               setModel={setModel}

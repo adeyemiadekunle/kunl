@@ -245,7 +245,7 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
     availability = (await db_client.get(f"{base}/coding", headers=cat.headers)).json()
     expected = {"available": True, "agent": "fx", "sandbox": "local", "reason": None,
                 "local_available": False, "local_runner": None,
-                "local_reason": "Run `dotrix runner` in a checkout of KUN on your computer first"}
+                "local_reason": "Run `kunl runner` in a checkout of KUN on your computer first"}
     assert {name: availability[name] for name in expected} == expected
     assert availability["default_tool"] == "fx" and availability["local_tools"] == []
     assert {tool["agent"]: tool["available"] for tool in availability["tools"]} == {"fx": True}
@@ -2007,7 +2007,7 @@ async def test_a_local_turn_codes_on_the_persons_computer_and_the_platform_pushe
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Refunds"}, headers=ada.headers)).json()
     # Not before a runner of hers serves the project.
     refused = await db_client.post(f"{base}/coding/issues/{task['key']}/runs", json={"location": "local"}, headers=ada.headers)
-    assert refused.status_code == 409 and "dotrix runner" in refused.json()["detail"]
+    assert refused.status_code == 409 and "kunl runner" in refused.json()["detail"]
 
     runner = _local_runner(db_client, coding, checkout, tmp_path, _tool({"src/refunds.py": "def refund(a):\n    return a\n"}))
     registered = await runner.register()

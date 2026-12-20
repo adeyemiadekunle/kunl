@@ -137,7 +137,7 @@ async def resolve_repo_target(
                 or not _runner_is_online(runner, project_id)
             ):
                 raise RepoExecutorError(
-                    "The pinned local runner is offline or revoked. Start `dotrix runner` again (no silent Cloud fallback)."
+                    "The pinned local runner is offline or revoked. Start `kunl runner` again (no silent Cloud fallback)."
                 )
             return existing, ResolvedRepoTarget(
                 repo_full_name=existing.repo_full_name,
@@ -173,7 +173,7 @@ async def resolve_repo_target(
     if loc == "local":
         if online_runner is None:
             raise RepoExecutorError(
-                "No online local runner serves this project. Start `dotrix runner` in your checkout (no silent Cloud fallback)."
+                "No online local runner serves this project. Start `kunl runner` in your checkout (no silent Cloud fallback)."
             )
         return None, ResolvedRepoTarget(
             repo_full_name=repo.full_name,
